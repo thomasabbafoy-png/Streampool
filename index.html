@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d0e13">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f5c451'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='sans-serif' font-size='20' font-weight='700' fill='%23141006'%3ES%3C/text%3E%3C/svg%3E">
-  <meta name="description" content="Stream Pool — Filter, swipe 6 picks onto the wheel, and let the elimination roulette decide.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c42840'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='sans-serif' font-size='20' font-weight='700' fill='%23f5f6fa'%3ES%3C/text%3E%3C/svg%3E">
+  <meta name="description" content="Stream Pool — Filter, swipe six titles, and let the wheel pick one.">
   <meta property="og:title" content="Stream Pool — Swipe 6. Spin the Roulette.">
-  <meta property="og:description" content="Stream Pool — Filter, swipe 6 picks onto the wheel, and let the elimination roulette decide.">
+  <meta property="og:description" content="Stream Pool — Filter, swipe six titles, and let the wheel pick one.">
   <meta property="og:url" content="https://streampool.netlify.app/">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="Stream Pool — Swipe 6. Spin the Roulette.">
-  <meta name="twitter:description" content="Stream Pool — Filter, swipe 6 picks onto the wheel, and let the elimination roulette decide.">
+  <meta name="twitter:description" content="Stream Pool — Filter, swipe six titles, and let the wheel pick one.">
   <meta name="twitter:url" content="https://streampool.netlify.app/">
   <title>Stream Pool — Swipe 6. Spin the Roulette.</title>
   <link rel="stylesheet" href="styles.css">
@@ -38,9 +38,8 @@
     <!-- STAGE 1: FILTER BUILDER (MOVIES vs TV SHOWS) -->
     <section class="stage stage-filter" id="filterStage">
       <div class="triage-header">
-        <div class="eyebrow">FILTER • SWIPE 6 • ELIMINATION ROULETTE</div>
-        <h1>Pick your filters.<br><span>Build a 6-title wheel.</span></h1>
-        <p class="subtitle">Choose Movies or TV Shows, narrow your criteria, swipe right on 6 contenders, and let the roulette knock them out one by one.</p>
+        <div class="eyebrow">SWIPE 6 · SPIN 1</div>
+        <h1>Pick six.<br><span>Spin the rest.</span></h1>
       </div>
 
       <div class="mode-switch-bar" role="tablist" aria-label="Content Section">
@@ -58,22 +57,20 @@
       <div class="filter-panel" id="movieSection">
         <div class="filter-block">
           <div class="filter-head">
-            <span class="card-label">01. PICK GENRE</span>
-            <span class="filter-hint">Pick one or more, or Any for a random mix</span>
+            <span class="card-label">Genre</span>
           </div>
           <div class="chip-grid" id="movieGenreGrid"></div>
         </div>
 
         <div class="filter-block">
           <div class="filter-head">
-            <span class="card-label">02. PICK YOUR YEAR</span>
-            <span class="filter-hint">Choose an era or one specific year</span>
+            <span class="card-label">Year</span>
           </div>
           <div class="pill-group" id="movieYearMode">
-            <button type="button" class="opt-pill active" data-year-mode="any">Any year</button>
+            <button type="button" class="opt-pill active" data-year-mode="any">Any</button>
             <button type="button" class="opt-pill" data-year-mode="pre2005">Pre 2005</button>
             <button type="button" class="opt-pill" data-year-mode="post2005">Post 2005</button>
-            <button type="button" class="opt-pill" data-year-mode="single">Specific year</button>
+            <button type="button" class="opt-pill" data-year-mode="single">One year</button>
           </div>
           <div class="single-year-wrap hidden" id="movieSingleYearWrap">
             <label for="movieYearSelect">Release year</label>
@@ -81,37 +78,36 @@
           </div>
         </div>
 
+        <button type="button" class="more-filters-btn" id="movieMoreBtn" aria-expanded="false" aria-controls="movieMore">More filters</button>
+        <div id="movieMore" class="more-filters" hidden>
         <div class="filter-block">
           <div class="filter-head">
-            <span class="card-label">03. RUNTIME</span>
-            <span class="filter-hint">How long do you want to commit?</span>
+            <span class="card-label">Runtime</span>
           </div>
           <div class="pill-group four-col" id="movieRuntimeGroup">
-            <button type="button" class="opt-pill active" data-runtime="any">Any runtime</button>
-            <button type="button" class="opt-pill" data-runtime="short">90 mins or less</button>
-            <button type="button" class="opt-pill" data-runtime="medium">90 mins to 2 hours</button>
-            <button type="button" class="opt-pill" data-runtime="long">2 hours plus</button>
+            <button type="button" class="opt-pill active" data-runtime="any">Any</button>
+            <button type="button" class="opt-pill" data-runtime="short">≤ 90m</button>
+            <button type="button" class="opt-pill" data-runtime="medium">90m–2h</button>
+            <button type="button" class="opt-pill" data-runtime="long">2h+</button>
           </div>
         </div>
         <div class="filter-block" hidden>
           <div class="filter-head">
-            <span class="card-label">04. STREAMING SERVICE</span>
-            <span class="filter-hint">Know where to watch before you swipe</span>
+            <span class="card-label">Service</span>
           </div>
           <div class="chip-grid" id="movieStreamingGrid"></div>
           <label class="sensory-toggle">
             <input type="checkbox" id="movieConfirmedStreamOnly">
             <span class="toggle-info">
-              <strong>Only show titles with confirmed streaming</strong>
-              <small>Hide titles where a streaming service isn't confirmed yet</small>
+              <strong>Confirmed only</strong>
+              <small>Hide titles with no listed service</small>
             </span>
             <span class="switch"></span>
           </label>
         </div>
         <div class="filter-block">
           <div class="filter-head">
-            <span class="card-label">05. ACTOR / ACTRESS</span>
-            <span class="filter-hint">Type a name to only show their films</span>
+            <span class="card-label">Actor</span>
           </div>
           <div class="actor-search-wrap">
             <input type="text" id="movieActorInput" class="actor-input" placeholder="e.g. Tom Hanks" autocomplete="off" list="movieActorSuggestions">
@@ -123,11 +119,12 @@
           <label class="sensory-toggle">
             <input type="checkbox" id="movieIncludeForeign" autocomplete="off">
             <span class="toggle-info">
-              <strong>Include non-English</strong>
-              <small>Also show titles recorded only in other languages</small>
+              <strong>Non-English</strong>
+              <small>Include other languages</small>
             </span>
             <span class="switch"></span>
           </label>
+        </div>
         </div>
       </div>
 
@@ -135,22 +132,20 @@
       <div class="filter-panel hidden" id="tvSection">
         <div class="filter-block">
           <div class="filter-head">
-            <span class="card-label">01. PICK YOUR GENRE</span>
-            <span class="filter-hint">Pick one or more, or Any for a random mix</span>
+            <span class="card-label">Genre</span>
           </div>
           <div class="chip-grid" id="tvGenreGrid"></div>
         </div>
 
         <div class="filter-block">
           <div class="filter-head">
-            <span class="card-label">02. PICK YOUR YEAR</span>
-            <span class="filter-hint">Choose an era or one specific year</span>
+            <span class="card-label">Year</span>
           </div>
           <div class="pill-group" id="tvYearMode">
-            <button type="button" class="opt-pill active" data-year-mode="any">Any year</button>
+            <button type="button" class="opt-pill active" data-year-mode="any">Any</button>
             <button type="button" class="opt-pill" data-year-mode="pre2005">Pre 2005</button>
             <button type="button" class="opt-pill" data-year-mode="post2005">Post 2005</button>
-            <button type="button" class="opt-pill" data-year-mode="single">Specific year</button>
+            <button type="button" class="opt-pill" data-year-mode="single">One year</button>
           </div>
           <div class="single-year-wrap hidden" id="tvSingleYearWrap">
             <label for="tvYearSelect">First aired year</label>
@@ -158,36 +153,35 @@
           </div>
         </div>
 
+        <button type="button" class="more-filters-btn" id="tvMoreBtn" aria-expanded="false" aria-controls="tvMore">More filters</button>
+        <div id="tvMore" class="more-filters" hidden>
         <div class="filter-block">
           <div class="filter-head">
-            <span class="card-label">03. SERIES RUN STATUS</span>
-            <span class="filter-hint">Want a complete binge or something still on air?</span>
+            <span class="card-label">Status</span>
           </div>
           <div class="pill-group three-col" id="tvStatusGroup">
-            <button type="button" class="opt-pill active" data-status="any">Any status</button>
-            <button type="button" class="opt-pill" data-status="finished">Finished run (ended / cancelled)</button>
-            <button type="button" class="opt-pill" data-status="ongoing">Still running</button>
+            <button type="button" class="opt-pill active" data-status="any">Any</button>
+            <button type="button" class="opt-pill" data-status="finished">Ended</button>
+            <button type="button" class="opt-pill" data-status="ongoing">On air</button>
           </div>
         </div>
         <div class="filter-block" hidden>
           <div class="filter-head">
-            <span class="card-label">04. STREAMING SERVICE</span>
-            <span class="filter-hint">Know where to watch before you swipe</span>
+            <span class="card-label">Service</span>
           </div>
           <div class="chip-grid" id="tvStreamingGrid"></div>
           <label class="sensory-toggle">
             <input type="checkbox" id="tvConfirmedStreamOnly">
             <span class="toggle-info">
-              <strong>Only show titles with confirmed streaming</strong>
-              <small>Hide titles where a streaming service isn't confirmed yet</small>
+              <strong>Confirmed only</strong>
+              <small>Hide titles with no listed service</small>
             </span>
             <span class="switch"></span>
           </label>
         </div>
         <div class="filter-block">
           <div class="filter-head">
-            <span class="card-label">05. ACTOR / ACTRESS</span>
-            <span class="filter-hint">Type a name to only show their shows</span>
+            <span class="card-label">Actor</span>
           </div>
           <div class="actor-search-wrap">
             <input type="text" id="tvActorInput" class="actor-input" placeholder="e.g. Pedro Pascal" autocomplete="off" list="tvActorSuggestions">
@@ -199,11 +193,12 @@
           <label class="sensory-toggle">
             <input type="checkbox" id="tvIncludeForeign" autocomplete="off">
             <span class="toggle-info">
-              <strong>Include non-English</strong>
-              <small>Also show titles recorded only in other languages</small>
+              <strong>Non-English</strong>
+              <small>Include other languages</small>
             </span>
             <span class="switch"></span>
           </label>
+        </div>
         </div>
       </div>
 
@@ -211,7 +206,7 @@
       <div class="filter-footer-bar">
         <div class="match-preview" id="matchPreviewText">Scanning catalogue…</div>
         <button type="button" class="deal-button start-deck-btn" id="startSwipeBtn">
-          <span class="deal-text">Start Swiping</span>
+          <span class="deal-text">Swipe</span>
           <span class="deal-icon">→</span>
         </button>
       </div>
@@ -221,7 +216,7 @@
     <section class="stage stage-swipe hidden" id="swipeStage">
       <h1 class="sr-only">Swipe your picks</h1>
       <div class="showdown-bar">
-        <button type="button" class="back-btn" id="backToFiltersBtn">← Change Filters</button>
+        <button type="button" class="back-btn" id="backToFiltersBtn">← Filters</button>
         <div class="showdown-status">
           <span class="vibe-badge" id="activeFilterSummary">Movies</span>
           <span class="veto-meter" id="deckCounterBadge">0 left in deck</span>
@@ -231,15 +226,12 @@
       <div class="swipe-layout">
         <!-- Left/Center: Swipe Card Stack -->
         <div class="swipe-column">
-          <div class="swipe-instructions">
-            <span>← Swipe Left to <strong>Skip</strong></span>
-            <span>Swipe Right to <strong>Add to Wheel</strong> →</span>
-          </div>
+          <p class="swipe-instructions">← Skip · Add →</p>
 
           <div class="swipe-stage-box" id="swipeStageBox">
             <div class="loading-deck hidden" id="swipeLoading">
               <div class="spinner-ring"></div>
-              <p id="swipeLoadingMsg">Building your swipe deck…</p>
+              <p id="swipeLoadingMsg">Shuffling…</p>
             </div>
             <div class="card-stack" id="cardStack"></div>
           </div>
@@ -255,7 +247,7 @@
             </button>
             <button type="button" class="swipe-action-btn like" id="btnSwipeRight">
               <span aria-hidden="true">♥</span>
-              <small>Add to Wheel</small>
+              <small>Add</small>
             </button>
           </div>
         </div>
@@ -263,13 +255,9 @@
         <!-- Right: 6-Slot Roulette Tray -->
         <aside class="wheel-tray-card">
           <div class="tray-head">
-            <div>
-              <span class="card-label">ROULETTE CONTENDERS</span>
-              <h2 id="wheelSlotHeading">0 / 6 Slots Filled</h2>
-            </div>
+            <h2 id="wheelSlotHeading">0/6</h2>
             <button type="button" class="text-btn hidden" id="clearWheelBtn">Clear</button>
           </div>
-          <p class="tray-sub">Swipe right on 6 titles to fill the wheel. Once full, hit Begin to eliminate them down to 1 winner.</p>
 
           <div class="wheel-slots-list" id="wheelSlotsList"></div>
 
@@ -284,7 +272,7 @@
     <!-- STAGE 3: 6-ITEM ELIMINATION ROULETTE -->
     <section class="stage stage-roulette hidden" id="rouletteStage">
       <div class="showdown-bar">
-        <button type="button" class="back-btn" id="backToSwipeBtn">← Back to Swipe Deck</button>
+        <button type="button" class="back-btn" id="backToSwipeBtn">← Deck</button>
         <div class="showdown-status">
           <span class="vibe-badge" id="rouletteRemainingBadge">6 Contenders Ready</span>
         </div>
@@ -292,9 +280,9 @@
 
       <div class="roulette-arena">
         <div class="roulette-header">
-          <div class="eyebrow">SUDDEN-DEATH ELIMINATION</div>
-          <h1 id="rouletteHeadline">6 Titles Enter. 1 Survives.</h1>
-          <p id="rouletteSubline">Press Begin to eliminate contenders one by one at random until your watch is chosen.</p>
+          <div class="eyebrow">SPIN</div>
+          <h1 id="rouletteHeadline">Six in. One out.</h1>
+          <p id="rouletteSubline"></p>
         </div>
 
         <div class="roulette-wheel-wrap">
@@ -308,7 +296,7 @@
         </div>
 
         <div class="elimination-ticker" id="eliminationTicker" aria-live="polite">
-          Ready when you are — tap <strong>Begin</strong> to spin.
+          Tap Begin.
         </div>
 
         <!-- Winner Reveal Card (shown after the other contenders are eliminated) -->
@@ -332,7 +320,7 @@
   <footer class="site-footer">
     <div class="footer-left">
       <span class="brand-mark small">S</span>
-      <span>stream pool — filter, swipe 6, spin the roulette.</span>
+      <span>stream pool</span>
     </div>
     <span class="footer-note">Powered by Wikidata (CC0) &amp; Wikimedia Commons. Zero tracking.</span>
     <span class="footer-note">Streaming availability information is provided by <a href="https://www.movieofthenight.com/about/api" target="_blank" rel="noopener">Streaming Availability API by Movie of the Night</a>.</span>
