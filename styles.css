@@ -1596,7 +1596,8 @@ h1 span {
 }
 
 /* Rumble Pool */
-.mode-choice { margin: 2px 0 26px; }
+.filter-footer-bar { display: block; }
+.filter-footer-bar .mode-choice { margin: 0; width: 100%; }
 .mode-choice .match-preview { margin: 0 0 14px; }
 .filter-actions {
   display: grid;
@@ -1604,7 +1605,7 @@ h1 span {
   align-items: start;
   gap: 10px;
   width: 100%;
-  max-width: 720px;
+  max-width: none;
 }
 .mode-option { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .mode-blurb {
