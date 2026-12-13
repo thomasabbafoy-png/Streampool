@@ -28,8 +28,16 @@
       <span class="version-pill">ROULETTE v5.3</span>
     </a>
     <div class="top-actions">
-      <div class="streak-badge" id="streakBadge" title="Decisions made without endless scrolling">
-        <span class="streak-flame">⚡</span> <span id="streakCount">0</span> <span class="streak-label">Scrolls Saved</span>
+      <div class="time-saved-wrap">
+        <button type="button" class="streak-badge" id="streakBadge" aria-expanded="false" aria-controls="timeSavedPop">
+          <span class="streak-flame" aria-hidden="true">⚡</span>
+          <span id="streakCount">0m</span>
+          <span class="streak-label">saved</span>
+        </button>
+        <div id="timeSavedPop" class="time-pop" hidden role="dialog" aria-labelledby="timeSavedCopy">
+          <p id="timeSavedCopy">About 0m saved across 0 picks. Most people spend around 18 minutes choosing what to watch. Stream Pool counts the difference each time it picks for you.</p>
+          <a href="https://ifamagazine.com/netfixed-uk-households-waste-three-days-a-year-deciding-what-tv-shows-to-stream-broadband-genie-research/" target="_blank" rel="noopener">Source: Broadband Genie, 2023</a>
+        </div>
       </div>
       <button class="quiet-button" id="watchlistOpenBtn" type="button">
         Saved <span class="count-pill" id="savedCount">0</span>

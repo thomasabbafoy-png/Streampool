@@ -236,6 +236,7 @@
   }
 
   function crown(entrant) {
+    rumble.savedSec = window.StreamTime ? StreamTime.finish() : 0;
     clearTimers();
     rumble.finishedAt = Date.now();
     rumble.winner = entrant;
@@ -391,6 +392,7 @@
           <h2>${escapeHtml(winner.title.title)}</h2>
           <p class="rumble-stat">Entered at #${winner.entry}</p>
           <p class="rumble-stat">Survived ${secondsOf(winner, end)}s · ${winner.elims} eliminations</p>
+          <p class="time-saved-line">${escapeHtml(window.StreamTime ? StreamTime.line(rumble.savedSec || 0) : '')}</p>
           ${streamingChipsHtml(winner.title)}
           <div class="locked-actions">
             <a class="quiet-button" id="rumbleInfo" href="${imdbSearchUrl(winner.title)}" target="_blank" rel="noopener">More info</a>
@@ -444,6 +446,7 @@
   }
 
   function startMatch() {
+    if (window.StreamTime) StreamTime.start();
     const entrants = buildEntrants(rumble.size);
     if (!entrants) {
       live('Not enough films match these filters for Rumble Pool.');

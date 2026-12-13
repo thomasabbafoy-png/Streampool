@@ -4,13 +4,27 @@ const $ = id => document.getElementById(id);
 // ---------- Persistent state ----------
 let saved = [];
 let watched = [];
-let streak = 0;
 const WATCHED_CAP = 250;
+const BASELINE_SEC = 18 * 60;
+const TIME_KEY = 'sp-time-saved';
+const PICKS_KEY = 'sp-picks';
+let timeSavedSec = 0;
+let pickCount = 0;
+let sessionStart = 0;
 
 try {
   saved = JSON.parse(localStorage.getItem('sdx-watchlist')) || [];
   watched = JSON.parse(localStorage.getItem('sdx-watched')) || [];
-  streak = Number(localStorage.getItem('sdx-streak')) || 0;
+  if (localStorage.getItem(TIME_KEY) != null) {
+    timeSavedSec = Number(localStorage.getItem(TIME_KEY)) || 0;
+    pickCount = Number(localStorage.getItem(PICKS_KEY)) || 0;
+  } else {
+    const streak = Number(localStorage.getItem('sdx-streak')) || 0;
+    timeSavedSec = streak * 15 * 60;
+    pickCount = streak;
+    localStorage.setItem(TIME_KEY, String(timeSavedSec));
+    localStorage.setItem(PICKS_KEY, String(pickCount));
+  }
 } catch {}
 
 const keyOf = t => t.id || `${(t.title || '').toLowerCase()}|${t.year || ''}`;
@@ -56,11 +70,82 @@ function clearWatched() {
   persistWatched();
 }
 
+function formatSaved(sec) {
+  const minutes = Math.floor(Math.max(0, sec) / 60);
+  if (minutes < 60) return minutes + 'm';
+  const hours = Math.floor(minutes / 60);
+  const rem = minutes % 60;
+  return rem ? `${hours}h ${rem}m` : `${hours}h`;
+}
+
+function persistTimeSaved() {
+  try {
+    localStorage.setItem(TIME_KEY, String(timeSavedSec));
+    localStorage.setItem(PICKS_KEY, String(pickCount));
+  } catch {}
+}
+
+function timeSavedCopy() {
+  const picks = pickCount === 1 ? '1 pick' : `${pickCount} picks`;
+  return `About ${formatSaved(timeSavedSec)} saved across ${picks}. Most people spend around 18 minutes choosing what to watch. Stream Pool counts the difference each time it picks for you.`;
+}
+
+function savedLine(sec) {
+  const minutes = Math.max(0, Math.round(sec / 60));
+  const unit = minutes === 1 ? 'minute' : 'minutes';
+  return `⚡ You saved about ${minutes} ${unit}.`;
+}
+
+function startPickTimer() {
+  if (!sessionStart) sessionStart = Date.now();
+}
+
+function finishPickTimer() {
+  if (!sessionStart) return 0;
+  const elapsed = Math.round((Date.now() - sessionStart) / 1000);
+  const saved = Math.max(0, BASELINE_SEC - elapsed);
+  sessionStart = 0;
+  timeSavedSec += saved;
+  pickCount += 1;
+  persistTimeSaved();
+  updateBadges();
+  return saved;
+}
+
 function updateBadges() {
   $('savedCount').textContent = saved.length;
-  $('streakCount').textContent = streak;
+  const count = $('streakCount');
+  if (count) count.textContent = formatSaved(timeSavedSec);
+  const copy = $('timeSavedCopy');
+  if (copy) copy.textContent = timeSavedCopy();
 }
 updateBadges();
+
+function closeTimePop() {
+  const pop = $('timeSavedPop');
+  const btn = $('streakBadge');
+  if (!pop || pop.hidden) return;
+  pop.hidden = true;
+  btn?.setAttribute('aria-expanded', 'false');
+}
+
+$('streakBadge')?.addEventListener('click', () => {
+  const pop = $('timeSavedPop');
+  const open = pop.hidden;
+  pop.hidden = !open;
+  $('streakBadge').setAttribute('aria-expanded', String(open));
+  if (open) $('timeSavedCopy').textContent = timeSavedCopy();
+});
+document.addEventListener('pointerdown', event => {
+  if ($('timeSavedPop')?.hidden) return;
+  if (event.target.closest('#streakBadge') || event.target.closest('#timeSavedPop')) return;
+  closeTimePop();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeTimePop();
+});
+
+window.StreamTime = { start: startPickTimer, finish: finishPickTimer, line: savedLine };
 
 // ---------- Filter definitions ----------
 const MOVIE_GENRES = [
@@ -939,6 +1024,7 @@ function triggerSwipe(direction) {
       if (direction === 'right') {
         if (!state.wheelSlots.some(x => keyOf(x) === keyOf(current)) && state.wheelSlots.length < 6) {
           state.wheelSlots.push(current);
+          startPickTimer();
           if (window.PoolSound) {
             PoolSound.unlock();
             PoolSound.play(state.wheelSlots.length >= 6 ? 'entrance' : 'tick');
@@ -1123,6 +1209,7 @@ async function runEliminationRoulette() {
   const generation = rouletteGeneration;
   const stillRunning = () => generation === rouletteGeneration;
   state.rouletteRunning = true;
+  startPickTimer();
   if (window.PoolSound) PoolSound.unlock();
   const beginBtn = $('beginRouletteBtn');
   beginBtn.disabled = true;
@@ -1179,8 +1266,7 @@ async function runEliminationRoulette() {
 }
 
 function crownRouletteWinner(winner) {
-  streak += 1;
-  try { localStorage.setItem('sdx-streak', String(streak)); } catch {}
+  const savedSec = finishPickTimer();
   markWatched(winner);
   updateBadges();
 
@@ -1204,6 +1290,7 @@ function crownRouletteWinner(winner) {
     ${posterHtml}
     <h2>${escapeHtml(winner.title)}</h2>
     <div class="locked-meta">${winner.year || ''}</div>
+    <p class="time-saved-line">${escapeHtml(savedLine(savedSec))}</p>
     ${getStreamingBadgeHtml(winner)}
     <div class="locked-actions">
       <a class="quiet-button" href="${imdbSearch}" id="moreInfoLink" target="_blank" rel="noopener">More info</a>
