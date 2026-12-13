@@ -103,7 +103,7 @@ const STREAMING_FILTERS = [
   { id: 'netflix', label: 'Netflix', match: /netflix/i },
   { id: 'prime', label: 'Prime Video', match: /amazon prime|prime video/i },
   { id: 'disney', label: 'Disney+', match: /disney\+|disney plus/i },
-  { id: 'apple', label: 'Apple TV+', match: /apple tv\+|apple tv plus/i },
+  { id: 'apple', label: 'Apple TV+', match: /apple tv/i },
   { id: 'iplayer', label: 'BBC iPlayer', match: /bbc iplayer|bbc one|bbc two|bbc three|bbc four|\bbbc\b/i },
   { id: 'itvx', label: 'ITVX', match: /itvx|\bitv\b/i },
   { id: 'c4', label: 'Channel 4', match: /channel 4|all 4/i },
@@ -135,8 +135,33 @@ async function lookupStreaming(t) {
   } catch { return false; }
 }
 
+const includedNames = t => getStreamingList(t).filter(s => !s.how || s.how === 'subscription' || s.how === 'free').map(s => s.name);
+function matchesStreaming(t, f) {
+  const names = includedNames(t);
+  if (f.streaming && !f.streaming.has('any') && !STREAMING_FILTERS.some(sf => f.streaming.has(sf.id) && names.some(n => sf.match.test(n)))) return false;
+  return !(f.confirmedStreamOnly && !names.length);
+}
+
+// streaming.json is rebuilt by the refresh job, so filtering costs visitors no API calls.
+async function applyStreamingFile(titles) {
+  let saved = {};
+  try { const r = await fetch('streaming.json', { cache: 'no-cache' }); if (r.ok) saved = (await r.json()).titles || {}; } catch {}
+  for (const t of titles) {
+    const hit = saved[[t.type, t.year, t.title].join('|')];
+    if (hit && hit.services) { t.streaming = hit.services; t.availabilityChecked = true; }
+  }
+  const available = STREAMING_FILTERS.filter(sf => sf.id === 'any' || titles.some(t => includedNames(t).some(n => sf.match.test(n))));
+  for (const [kind, grid] of [['movie', 'movieStreamingGrid'], ['tv', 'tvStreamingGrid']]) {
+    if (available.length < 2) { state[kind].streaming = new Set(['any']); state[kind].confirmedStreamOnly = false; continue; }
+    state[kind].streaming = new Set([...state[kind].streaming].filter(id => available.some(sf => sf.id === id)));
+    if (!state[kind].streaming.size) state[kind].streaming.add('any');
+    $(grid).closest('.filter-block').hidden = false;
+    renderGenreChips(grid, available, state[kind].streaming, updateMatchPreview);
+  }
+}
+
 function getStreamingBadgeHtml(t) {
-  const list = getStreamingList(t);
+  const list = includedNames(t).map(name => ({ name }));
   if (list.length) {
     const names = list.slice(0, 2).map(s => escapeHtml(s.name)).join(' · ');
     return `<div class="stream-banner available"><span class="stream-dot"></span><span>Watch on <strong>${names}</strong></span></div>`;
@@ -270,6 +295,7 @@ function titleMatchesCurrentFilters(t) {
       if (f.runtime === 'medium' && (t.runtimeMins <= 90 || t.runtimeMins > 120)) return false;
       if (f.runtime === 'long' && t.runtimeMins <= 120) return false;
     }
+    if (!matchesStreaming(t, f)) return false;
     return true;
   } else {
     const f = state.tv;
@@ -290,6 +316,7 @@ function titleMatchesCurrentFilters(t) {
       if (f.status === 'finished' && st === 'ongoing') return false;
       if (f.status === 'ongoing' && st === 'finished') return false;
     }
+    if (!matchesStreaming(t, f)) return false;
     return true;
   }
 }
@@ -336,6 +363,8 @@ function buildFilterSummaryText() {
   if (!isFilm && f.status !== 'any') {
     parts.push(f.status === 'finished' ? 'Finished Run' : 'Still Running');
   }
+  if (f.streaming && !f.streaming.has('any')) parts.push(STREAMING_FILTERS.filter(sf => f.streaming.has(sf.id)).map(sf => sf.label).join(', '));
+  else if (f.confirmedStreamOnly) parts.push('Confirmed Stream');
   return parts.join(' • ');
 }
 
@@ -975,6 +1004,7 @@ $('closeDrawerBtn').addEventListener('click', () => $('watchlistDrawer').close()
   renderGenreChips('tvStreamingGrid', STREAMING_FILTERS, state.tv.streaming, updateMatchPreview);
   try {
     state.catalogue = await catalogueProvider.getAllTitles();
+    await applyStreamingFile(state.catalogue);
     populateYearSelects();
     updateMatchPreview();
   } catch (err) {
