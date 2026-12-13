@@ -168,6 +168,19 @@ async function lookupStreaming(t) {
 
 const includedNames = t => getStreamingList(t).filter(s => !s.how || s.how === 'subscription' || s.how === 'free').map(s => s.name);
 
+// Same offer text on the card banner and the slot line: subscription/free first, rent/buy only as a short note.
+function streamingPhrase(t) {
+  const names = includedNames(t);
+  const paid = getStreamingList(t).some(s => s.how === 'rent' || s.how === 'buy');
+  if (names.length) {
+    const shown = names.slice(0, 2).join(' · ');
+    const more = names.length > 2 ? ` +${names.length - 2}` : '';
+    return { mode: 'sub', text: `${shown}${more}${paid ? ' · Rent/Buy' : ''}` };
+  }
+  if (paid) return { mode: 'rent', text: 'Rent or buy' };
+  return { mode: 'none', text: 'No streaming service listed' };
+}
+
 function matchesStreaming(t, f) {
   if (!f.includeForeign && t.isForeign) return false; // unknown language stays in
   const names = includedNames(t);
@@ -215,12 +228,14 @@ async function applyStreamingFile(titles) {
 }
 
 function getStreamingBadgeHtml(t) {
-  const list = includedNames(t).map(name => ({ name }));
-  if (list.length) {
-    const names = list.slice(0, 2).map(s => escapeHtml(s.name)).join(' · ');
-    return `<div class="stream-banner available"><span class="stream-dot"></span><span>Showing on <strong>${names}</strong></span></div>`;
+  const offer = streamingPhrase(t);
+  if (offer.mode === 'sub') {
+    return `<div class="stream-banner available"><span class="stream-dot"></span><span>Showing on <strong>${escapeHtml(offer.text)}</strong></span></div>`;
   }
-  return '<div class="stream-banner unknown"><span>No streaming service listed</span></div>';
+  if (offer.mode === 'rent') {
+    return `<div class="stream-banner rent"><span>${escapeHtml(offer.text)}</span></div>`;
+  }
+  return `<div class="stream-banner unknown"><span>${escapeHtml(offer.text)}</span></div>`;
 }
 
 function getServiceLaunchUrl(t, serviceName) {
@@ -237,7 +252,6 @@ const state = {
     genres: new Set(['any']),
     yearMode: 'any',
     singleYear: '',
-    awardsOnly: false,
     runtime: 'any',
     streaming: new Set(['any']),
     confirmedStreamOnly: false,
@@ -248,7 +262,6 @@ const state = {
     genres: new Set(['any']),
     yearMode: 'any',
     singleYear: '',
-    awardsOnly: false,
     status: 'any',
     streaming: new Set(['any']),
     confirmedStreamOnly: false,
@@ -266,12 +279,54 @@ const state = {
 };
 
 // ---------- Stage switching ----------
-function switchStage(stageId) {
-  ['filterStage', 'swipeStage', 'rouletteStage'].forEach(id => {
+const STAGE_ORDER = ['filterStage', 'swipeStage', 'rouletteStage'];
+let stageIndex = 0;
+let suppressHistory = false;
+let rouletteGeneration = 0;
+
+function showStage(stageId) {
+  if (stageId !== 'rouletteStage') rouletteGeneration += 1;
+  STAGE_ORDER.forEach(id => {
     $(id).classList.toggle('hidden', id !== stageId);
   });
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+
+function switchStage(stageId) {
+  const next = STAGE_ORDER.indexOf(stageId);
+  if (next < 0) return;
+  showStage(stageId);
+  if (next === stageIndex) return;
+  const diff = next - stageIndex;
+  stageIndex = next;
+  if (diff < 0) {
+    suppressHistory = true;
+    history.go(diff);
+    return;
+  }
+  history.pushState({ spStage: stageId }, '');
+}
+
+window.addEventListener('popstate', event => {
+  if (suppressHistory) {
+    suppressHistory = false;
+    return;
+  }
+  const next = STAGE_ORDER.indexOf(event.state && event.state.spStage);
+  if (next < 0) return;
+  stageIndex = next;
+  showStage(STAGE_ORDER[next]);
+});
+
+if (!history.state || !history.state.spStage) {
+  history.replaceState({ spStage: 'filterStage' }, '');
+}
+
+document.querySelector('.brand')?.addEventListener('click', event => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  event.preventDefault();
+  $('top')?.scrollIntoView({ behavior: 'smooth' });
+});
 
 // ---------- Render Genre Chips ----------
 function renderGenreChips(containerId, genreDefs, selectedSet, onChange) {
@@ -321,10 +376,21 @@ function populateYearSelects() {
 }
 
 // ---------- Filtering Logic ----------
+function isUnreleased(t) {
+  const today = new Date();
+  const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const raw = String(t.release_date || t.releaseDate || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10) > iso;
+  const year = Number(raw.slice(0, 4)) || Number(t.year);
+  return Boolean(year) && year > today.getFullYear();
+}
+
 function titleMatchesCurrentFilters(t) {
   if (t.type !== state.mode) return false;
   if (isWatched(t)) return false;
-  if (!state.includeForeign && t.isForeign) return false;
+  if (isUnreleased(t)) return false;
+  const filters = state.mode === 'film' ? state.movie : state.tv;
+  if (!filters.includeForeign && t.isForeign) return false;
 
   const blurb = `${t.plot || ''} ${t.description || ''}`;
   const genreText = (t.genres || []).join(' ');
@@ -343,10 +409,6 @@ function titleMatchesCurrentFilters(t) {
     if (f.yearMode === 'pre2005' && (!t.year || t.year >= 2005)) return false;
     if (f.yearMode === 'post2005' && (!t.year || t.year < 2005)) return false;
     if (f.yearMode === 'single' && String(t.year || '') !== String(f.singleYear)) return false;
-    if (f.awardsOnly) {
-      const wins = t.win_count || (t.awards || []).filter(a => a.status === 'Won').length;
-      if (wins <= 0) return false;
-    }
     if (f.runtime !== 'any' && typeof t.runtimeMins === 'number') {
       if (f.runtime === 'short' && t.runtimeMins > 90) return false;
       if (f.runtime === 'medium' && (t.runtimeMins <= 90 || t.runtimeMins > 120)) return false;
@@ -370,10 +432,6 @@ function titleMatchesCurrentFilters(t) {
     if (f.yearMode === 'pre2005' && (!t.year || t.year >= 2005)) return false;
     if (f.yearMode === 'post2005' && (!t.year || t.year < 2005)) return false;
     if (f.yearMode === 'single' && String(t.year || '') !== String(f.singleYear)) return false;
-    if (f.awardsOnly) {
-      const wins = t.win_count || (t.awards || []).filter(a => a.status === 'Won').length;
-      if (wins <= 0) return false;
-    }
     if (f.status !== 'any') {
       const st = t.tvStatus || t.status || 'unknown';
       if (f.status === 'finished' && st === 'ongoing') return false;
@@ -444,7 +502,6 @@ function buildFilterSummaryText() {
   else if (f.yearMode === 'post2005') parts.push('Post-2005');
   else if (f.yearMode === 'single' && f.singleYear) parts.push(f.singleYear);
 
-  if (f.awardsOnly) parts.push('Award Winners');
   if (isFilm && f.runtime !== 'any') {
     parts.push(f.runtime === 'short' ? '≤90m' : f.runtime === 'medium' ? '90m–2h' : '2h+');
   }
@@ -492,15 +549,6 @@ function bindYearModeGroup(groupId, wrapId, selectId, targetObj) {
 
 bindYearModeGroup('movieYearMode', 'movieSingleYearWrap', 'movieYearSelect', state.movie);
 bindYearModeGroup('tvYearMode', 'tvSingleYearWrap', 'tvYearSelect', state.tv);
-
-$('movieAwardsOnly').addEventListener('change', e => {
-  state.movie.awardsOnly = e.target.checked;
-  updateMatchPreview();
-});
-$('tvAwardsOnly').addEventListener('change', e => {
-  state.tv.awardsOnly = e.target.checked;
-  updateMatchPreview();
-});
 
 document.querySelectorAll('#movieRuntimeGroup .opt-pill').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -618,7 +666,7 @@ function renderPosterHtml(t) {
     return `<div class="swipe-poster"><img src="${escapeHtml(t.poster.src)}" alt="${escapeHtml(t.title)}" draggable="false"></div>`;
   }
   const hue = [...(t.title || '')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 17);
-  return `<div class="swipe-poster"><div class="poster-fallback" style="background:linear-gradient(145deg,hsl(${hue} 52% 30%),hsl(${(hue + 55) % 360} 48% 15%))"><h3>${escapeHtml(t.title)}</h3><span>${t.year || ''}</span></div></div>`;
+  return `<div class="swipe-poster"><div class="poster-fallback" style="background:linear-gradient(145deg,hsl(${hue} 52% 30%),hsl(${(hue + 55) % 360} 48% 15%))"><p class="fallback-title">${escapeHtml(t.title)}</p><span>${t.year || ''}</span></div></div>`;
 }
 
 function renderSwipeCard() {
@@ -647,7 +695,7 @@ function renderSwipeCard() {
     stack.innerHTML = `
       <div class="deck-complete-card">
         <div class="complete-icon">🎡</div>
-        <h3>Wheel Full (6 / 6)!</h3>
+        <h2>Wheel Full (6 / 6)!</h2>
         <p>You've locked 6 contenders onto the roulette wheel. Ready to eliminate them down to one winner?</p>
         <button type="button" class="deal-button" id="stackReadyBtn">
           <span class="deal-text">Open Elimination Wheel</span>
@@ -662,7 +710,7 @@ function renderSwipeCard() {
     stack.innerHTML = `
       <div class="deck-complete-card">
         <div class="complete-icon">📭</div>
-        <h3>End of Matching Deck</h3>
+        <h2>End of Matching Deck</h2>
         <p>You've swiped through all matching titles (${state.wheelSlots.length}/6 slots filled). Broaden your filters to add more, or spin with what you have.</p>
         <div class="empty-actions">
           <button type="button" class="quiet-button" id="deckBackFilterBtn">← Broaden Filters</button>
@@ -681,7 +729,7 @@ function renderSwipeCard() {
     const metaBadges = [
       t.type === 'tv' ? 'TV Series' : 'Movie',
       t.year || 'N/A',
-      typeof t.runtimeMins === 'number' ? `${t.runtimeMins}m` : '',
+      typeof t.runtimeMins === 'number' && t.runtimeMins > 0 ? `${t.runtimeMins}m` : '',
       t.type === 'tv' && t.tvStatus === 'finished' ? 'Finished Run' : (t.type === 'tv' && t.tvStatus === 'ongoing' ? 'Running' : ''),
       wins > 0 ? `🏆 ${wins} win${wins === 1 ? '' : 's'}` : ''
     ].filter(Boolean);
@@ -699,7 +747,7 @@ function renderSwipeCard() {
         ${renderPosterHtml(t)}
 
         <div class="swipe-card-body">
-          <h3>${escapeHtml(t.title)}</h3>
+          <h2>${escapeHtml(t.title)}</h2>
           ${getStreamingBadgeHtml(t)}
           <p class="swipe-desc">${escapeHtml(t.plot || t.description || 'Matches your selected criteria.')}</p>
           <div class="tag-row">
@@ -740,6 +788,7 @@ function attachSwipeGestures(card) {
   const nopeStamp = card.querySelector('.stamp-nope');
 
   const onDown = e => {
+    if (swipeBusy) return;
     if (e.button !== undefined && e.button !== 0) return;
     dragging = true;
     startX = e.clientX;
@@ -772,6 +821,7 @@ function attachSwipeGestures(card) {
   const onUp = () => {
     if (!dragging) return;
     dragging = false;
+    if (swipeBusy) return;
     card.style.transition = 'transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.25s ease';
     if (currentX > 95) {
       triggerSwipe('right');
@@ -790,7 +840,10 @@ function attachSwipeGestures(card) {
   card.addEventListener('pointercancel', onUp);
 }
 
+let swipeBusy = false;
+
 function triggerSwipe(direction) {
+  if (swipeBusy) return;
   if (state.deckIndex >= state.deck.length) return;
   if (direction === 'right' && state.wheelSlots.length >= 6) return;
 
@@ -798,19 +851,25 @@ function triggerSwipe(direction) {
   const topCard = $('cardStack').querySelector('.swipe-card.top-card');
 
   const advance = () => {
-    if (direction === 'right') {
-      if (!state.wheelSlots.some(x => keyOf(x) === keyOf(current)) && state.wheelSlots.length < 6) {
-        state.wheelSlots.push(current);
+    try {
+      if (direction === 'right') {
+        if (!state.wheelSlots.some(x => keyOf(x) === keyOf(current)) && state.wheelSlots.length < 6) {
+          state.wheelSlots.push(current);
+        }
+      } else {
+        state.skippedHistory.push({ index: state.deckIndex, title: current });
       }
-    } else {
-      state.skippedHistory.push({ index: state.deckIndex, title: current });
+      state.deckIndex += 1;
+      renderWheelTray();
+      renderSwipeCard();
+    } finally {
+      swipeBusy = false;
     }
-    state.deckIndex += 1;
-    renderWheelTray();
-    renderSwipeCard();
   };
 
   if (topCard) {
+    swipeBusy = true;
+    topCard.style.pointerEvents = 'none';
     topCard.style.transition = 'transform 0.26s ease-out, opacity 0.24s ease-out';
     const flyX = direction === 'right' ? 420 : -420;
     const rot = direction === 'right' ? 18 : -18;
@@ -827,7 +886,7 @@ function triggerSwipe(direction) {
 $('btnSwipeLeft').addEventListener('click', () => triggerSwipe('left'));
 $('btnSwipeRight').addEventListener('click', () => triggerSwipe('right'));
 $('btnUndoSwipe').addEventListener('click', () => {
-  if (!state.skippedHistory.length) return;
+  if (swipeBusy || !state.skippedHistory.length) return;
   const prev = state.skippedHistory.pop();
   state.deckIndex = prev.index;
   renderSwipeCard();
@@ -855,7 +914,7 @@ function renderWheelTray() {
           <span class="slot-num">${i + 1}</span>
           <div class="slot-info">
             <strong>${escapeHtml(item.title)}</strong>
-            <small>${item.year || ''}${getStreamingList(item).length ? ' · ' + escapeHtml(getStreamingList(item).map(s => s.name).join(', ')) : ' · Check stream'}</small>
+            <small>${escapeHtml([item.year || '', streamingPhrase(item).text].filter(Boolean).join(' · '))}</small>
           </div>
           <button type="button" class="slot-remove" data-remove-slot="${i}" aria-label="Remove ${escapeHtml(item.title)}">×</button>
         </div>
@@ -958,13 +1017,25 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+function stopRouletteSpin() {
+  state.rouletteRunning = false;
+  const beginBtn = $('beginRouletteBtn');
+  if (!beginBtn || state.rouletteWinner) return;
+  beginBtn.disabled = false;
+  beginBtn.classList.remove('hidden');
+  const alive = state.rouletteContestants.filter(c => !c.eliminated).length;
+  beginBtn.innerHTML = `<span>BEGIN</span><small>Eliminate ${Math.max(alive - 1, 0)}</small>`;
+}
+
 async function runEliminationRoulette() {
   if (state.rouletteRunning) return;
+  const generation = rouletteGeneration;
+  const stillRunning = () => generation === rouletteGeneration;
   state.rouletteRunning = true;
   const beginBtn = $('beginRouletteBtn');
   beginBtn.disabled = true;
 
-  while (true) {
+  while (stillRunning()) {
     const aliveIndices = state.rouletteContestants
       .map((c, idx) => (!c.eliminated ? idx : -1))
       .filter(idx => idx !== -1);
@@ -984,13 +1055,16 @@ async function runEliminationRoulette() {
       const idx = aliveIndices[cursor % aliveIndices.length];
       renderRouletteRing(idx);
       await sleep(65 + step * 14);
+      if (!stillRunning()) { stopRouletteSpin(); return; }
       cursor++;
     }
+    if (!stillRunning()) { stopRouletteSpin(); return; }
 
     renderRouletteRing(victimIdx);
     const victimTitle = state.rouletteContestants[victimIdx].title.title;
     $('eliminationTicker').innerHTML = `❌ Eliminated: <strong>${escapeHtml(victimTitle)}</strong>`;
     await sleep(420);
+    if (!stillRunning()) { stopRouletteSpin(); return; }
 
     state.rouletteContestants[victimIdx].eliminated = true;
     renderRouletteRing(-1);
@@ -1000,6 +1074,7 @@ async function runEliminationRoulette() {
     await sleep(650);
   }
 
+  if (!stillRunning()) { stopRouletteSpin(); return; }
   const survivor = state.rouletteContestants.find(c => !c.eliminated);
   state.rouletteRunning = false;
   if (survivor) {
@@ -1018,7 +1093,8 @@ function crownRouletteWinner(winner) {
   $('beginRouletteBtn').classList.add('hidden');
   $('rouletteRemainingBadge').textContent = '🏆 Winner Chosen';
   $('rouletteHeadline').textContent = `Tonight's Winner: ${winner.title}`;
-  $('rouletteSubline').textContent = '5 eliminated, 1 left standing. Added to Already Watched so it stays out of future rounds.';
+  const eliminated = state.rouletteContestants.filter(c => c.eliminated).length;
+  $('rouletteSubline').textContent = `${eliminated} eliminated, 1 left standing. Added to Already Watched so it stays out of future rounds.`;
   $('eliminationTicker').innerHTML = `🎉 Last one standing: <strong>${escapeHtml(winner.title)}</strong>!`;
 
   const winnerStreams = getStreamingList(winner);
@@ -1031,7 +1107,7 @@ function crownRouletteWinner(winner) {
   const reveal = $('winnerRevealBox');
   reveal.innerHTML = `
     <div class="locked-badge">🏆 ROULETTE SURVIVOR</div>
-    <h3>${escapeHtml(winner.title)}</h3>
+    <h2>${escapeHtml(winner.title)}</h2>
     <div class="locked-meta">${winner.type === 'tv' ? 'TV Series' : 'Movie'} • ${winner.year || 'N/A'}</div>
     ${getStreamingBadgeHtml(winner)}
     ${posterHtml}
@@ -1057,7 +1133,7 @@ function crownRouletteWinner(winner) {
 
   if (!winner.availabilityChecked) {
     lookupStreaming(winner).then(found => {
-      if (!found || !reveal.querySelector('h3') || reveal.querySelector('h3').textContent !== winner.title) return;
+      if (!found || !reveal.querySelector('h2') || reveal.querySelector('h2').textContent !== winner.title) return;
       const banner = reveal.querySelector('.stream-banner');
       if (banner) banner.outerHTML = winner.streaming.length ? getStreamingBadgeHtml(winner) : '<div class="stream-banner unknown"><span>No UK streaming options listed right now</span></div>';
     });
