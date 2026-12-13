@@ -316,11 +316,23 @@ let rouletteGeneration = 0;
 
 function showStage(stageId) {
   if (stageId !== 'rouletteStage') rouletteGeneration += 1;
-  STAGE_ORDER.forEach(id => {
-    $(id).classList.toggle('hidden', id !== stageId);
+  ['filterStage', 'swipeStage', 'rouletteStage', 'rumbleStage'].forEach(id => {
+    const el = $(id);
+    if (el) el.classList.toggle('hidden', id !== stageId);
   });
+  if (stageId === 'rumbleStage' && window.RumblePool) window.RumblePool.resume();
+  else if (window.RumblePool) window.RumblePool.stop();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+
+Object.defineProperty(window, 'StreamPool', {
+  value: {
+    get saved() { return saved; },
+    keyOf,
+    state,
+    includedNames
+  }
+});
 
 function switchStage(stageId) {
   const next = STAGE_ORDER.indexOf(stageId);
@@ -342,7 +354,12 @@ window.addEventListener('popstate', event => {
     suppressHistory = false;
     return;
   }
-  const next = STAGE_ORDER.indexOf(event.state && event.state.spStage);
+  const stageId = event.state && event.state.spStage;
+  if (stageId === 'rumbleStage') {
+    showStage('rumbleStage');
+    return;
+  }
+  const next = STAGE_ORDER.indexOf(stageId);
   if (next < 0) return;
   stageIndex = next;
   showStage(STAGE_ORDER[next]);
