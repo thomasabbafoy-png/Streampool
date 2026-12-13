@@ -1,0 +1,24 @@
+name: Refresh streaming
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"   # Mondays; only titles older than 27 days are checked again
+permissions:
+  contents: write
+concurrency: streaming
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node refresh_streaming.mjs
+        env:
+          STREAMING_API_KEY: ${{ secrets.STREAMING_API_KEY }}
+      - name: Save results
+        if: always()
+        run: |
+          [ -f streaming.json ] || exit 0
+          git config user.name "streaming-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add streaming.json
+          git diff --cached --quiet || (git commit -m "Refresh streaming availability" && git push)
