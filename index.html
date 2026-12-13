@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d0e13">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c42840'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='sans-serif' font-size='20' font-weight='700' fill='%23f5f6fa'%3ES%3C/text%3E%3C/svg%3E">
-  <meta name="description" content="Stream Pool — Filter, swipe six titles, and let the wheel pick one.">
-  <meta property="og:title" content="Stream Pool — Elimination Pool. Spin the Roulette.">
-  <meta property="og:description" content="Stream Pool — Filter, swipe six titles, and let the wheel pick one.">
+  <meta name="description" content="Stream Pool — Pick tonight's film.">
+  <meta property="og:title" content="Stream Pool — Pick tonight's film.">
+  <meta property="og:description" content="Stream Pool — Pick tonight's film.">
   <meta property="og:url" content="https://streampool.netlify.app/">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Stream Pool — Elimination Pool. Spin the Roulette.">
-  <meta name="twitter:description" content="Stream Pool — Filter, swipe six titles, and let the wheel pick one.">
+  <meta name="twitter:title" content="Stream Pool — Pick tonight's film.">
+  <meta name="twitter:description" content="Stream Pool — Pick tonight's film.">
   <meta name="twitter:url" content="https://streampool.netlify.app/">
-  <title>Stream Pool — Elimination Pool. Spin the Roulette.</title>
+  <title>Stream Pool — Pick tonight's film.</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -38,8 +38,26 @@
     <!-- STAGE 1: FILTER BUILDER (MOVIES vs TV SHOWS) -->
     <section class="stage stage-filter" id="filterStage">
       <div class="triage-header">
-        <div class="eyebrow">ELIMINATION POOL · SPIN 1</div>
-        <h1>Pick six.<br><span>Spin the rest.</span></h1>
+        <h1>Pick <span>tonight's film.</span></h1>
+      </div>
+      <div class="mode-choice">
+        <div class="match-preview" id="matchPreviewText">Scanning catalogue…</div>
+        <div class="filter-actions">
+          <div class="mode-option">
+            <button type="button" class="deal-button pool-launch" id="startSwipeBtn" aria-label="Elimination Pool">
+              <span class="deal-text">Elimination Pool</span>
+              <span class="deal-icon" aria-hidden="true">→</span>
+            </button>
+            <p class="mode-blurb">Spin one. Pick six. Spin the rest.</p>
+          </div>
+          <div class="mode-option">
+            <button type="button" class="deal-button pool-launch" id="rumbleOpenBtn" aria-label="Rumble Pool">
+              <span class="deal-text">Rumble Pool</span>
+              <span class="deal-icon" aria-hidden="true">→</span>
+            </button>
+            <p class="mode-blurb">Films enter one by one. Throw them out until one's left.</p>
+          </div>
+        </div>
       </div>
 
       <div class="mode-switch-bar" role="tablist" aria-label="Content Section">
@@ -202,17 +220,6 @@
         </div>
       </div>
 
-      <!-- SHARED EXTRA GUARDRAIL + START BUTTON -->
-      <div class="filter-footer-bar">
-        <div class="match-preview" id="matchPreviewText">Scanning catalogue…</div>
-        <div class="filter-actions">
-          <button type="button" class="deal-button start-deck-btn pool-launch" id="startSwipeBtn" aria-label="Elimination Pool">
-            <span class="deal-text">Elimination Pool</span>
-            <span class="deal-icon" aria-hidden="true">→</span>
-          </button>
-          <button type="button" class="quiet-button rumble-launch pool-launch" id="rumbleOpenBtn" aria-label="Rumble Pool">Rumble Pool</button>
-        </div>
-      </div>
     </section>
 
     <!-- STAGE 2: TINDER-STYLE SWIPE DECK + 6-SLOT WHEEL TRAY -->

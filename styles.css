@@ -1596,55 +1596,43 @@ h1 span {
 }
 
 /* Rumble Pool */
+.mode-choice { margin: 2px 0 26px; }
+.mode-choice .match-preview { margin: 0 0 14px; }
 .filter-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  align-items: stretch;
-  gap: 8px;
+  align-items: start;
+  gap: 10px;
   width: 100%;
-  max-width: 520px;
+  max-width: 720px;
+}
+.mode-option { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mode-blurb {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
 }
 .filter-actions .pool-launch {
-  width: auto;
+  width: 100%;
   min-width: 0;
   max-width: none;
   min-height: 52px;
-  height: 100%;
   margin: 0;
-  padding: 10px 8px;
-  border-radius: 14px;
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  padding: 12px 10px;
+  font-size: 14px;
   gap: 6px;
-  text-align: center;
-  white-space: normal;
-  box-sizing: border-box;
-}
-.filter-actions .start-deck-btn { flex: none; }
-.filter-actions .rumble-launch {
-  background: rgba(255, 255, 255, 0.04);
-  color: #f5f6fa;
-  border: 1px solid rgba(255, 220, 210, 0.28);
-  box-shadow: none;
-}
-.filter-actions .rumble-launch:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 220, 210, 0.4);
+  white-space: nowrap;
 }
 .filter-actions .deal-icon { font-size: 15px; line-height: 1; }
 @media (max-width: 389px) {
   .filter-actions .pool-launch {
     font-size: 12px;
     letter-spacing: -0.02em;
-    padding: 10px 5px;
+    padding: 12px 6px;
     gap: 4px;
   }
+  .mode-blurb { font-size: 12px; }
 }
 @media (max-width: 340px) {
   .filter-actions { grid-template-columns: 1fr; }
