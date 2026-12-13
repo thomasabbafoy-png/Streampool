@@ -350,11 +350,30 @@ function titleMatchesCurrentFilters(t) {
 
 function getFilteredPool() {
   const matches = state.catalogue.filter(titleMatchesCurrentFilters);
-  for (let i = matches.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [matches[i], matches[j]] = [matches[j], matches[i]];
+
+  // Weight by personal Letterboxd rating when present.
+  // Higher rating → more likely to appear earlier in the deck.
+  // Unrated titles get a neutral mid weight so they still appear.
+  function weightOf(t) {
+    if (t.user_rating != null && t.user_rating > 0) {
+      // 1★ → 1, 5★ → 25 (quadratic bias toward favourites)
+      return t.user_rating * t.user_rating;
+    }
+    // Fall back to TMDB vote_average (0–10) scaled down
+    if (t.vote_average != null && t.vote_average > 0) {
+      return (t.vote_average / 2) * (t.vote_average / 2) * 0.6;
+    }
+    return 4; // neutral default (~2★ equivalent)
   }
-  return matches;
+
+  // Weighted shuffle (Efraimidis-Spirakis style)
+  const keyed = matches.map(t => {
+    const w = weightOf(t);
+    const key = Math.pow(Math.random(), 1 / Math.max(w, 0.01));
+    return { t, key };
+  });
+  keyed.sort((a, b) => b.key - a.key);
+  return keyed.map(x => x.t);
 }
 
 function updateMatchPreview() {
@@ -841,7 +860,24 @@ async function runEliminationRoulette() {
     beginBtn.innerHTML = `<span>SPINNING</span><small>${aliveIndices.length} left</small>`;
     $('eliminationTicker').innerHTML = `Spinning among <strong>${aliveIndices.length}</strong> contenders…`;
 
-    const victimIdx = aliveIndices[Math.floor(Math.random() * aliveIndices.length)];
+    // Prefer eliminating lower-rated titles (user_rating or TMDB vote).
+    // Higher-rated titles are harder to knock out.
+    function elimWeight(idx) {
+      const t = state.rouletteContestants[idx].title;
+      let score = 3;
+      if (t.user_rating != null) score = t.user_rating;
+      else if (t.vote_average != null) score = t.vote_average / 2;
+      // Inverse: low score → higher chance of being the victim
+      return 1 / Math.max(score, 0.5);
+    }
+    const weights = aliveIndices.map(elimWeight);
+    const totalW = weights.reduce((a, b) => a + b, 0);
+    let r = Math.random() * totalW;
+    let victimIdx = aliveIndices[aliveIndices.length - 1];
+    for (let i = 0; i < aliveIndices.length; i++) {
+      r -= weights[i];
+      if (r <= 0) { victimIdx = aliveIndices[i]; break; }
+    }
 
     const hops = 10 + Math.floor(Math.random() * 6);
     let cursor = Math.floor(Math.random() * aliveIndices.length);

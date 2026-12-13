@@ -1,45 +1,69 @@
-// Local catalogue provider — reads data.json + enriches metadata (runtime, TV status, posters) via Wikidata/Wikipedia.
+// Local catalogue provider — loads streampool-catalogue.json (TMDB movies + TV
+// with Letterboxd ratings overlaid on matching films).
 (function (root) {
-  const wiki = root.catalogueProvider;
   let catalogue = null;
   let peopleIndex = null;
 
-  function inferTvStatus(t) {
-    if (t.type !== 'tv') return null;
-    if (t.status === 'finished' || t.status === 'ongoing') return t.status;
-    const desc = (t.description || '').toLowerCase();
-    const genres = (t.genres || []).join(' ').toLowerCase();
-    if (
-      /aired between \d{4} and \d{4}|ended|cancelled|canceled|miniseries|limited series|television serial/.test(desc) ||
-      /miniseries|limited series/.test(genres)
-    ) {
-      return 'finished';
+  function normalizeTitle(t) {
+    // Runtime field used by the UI
+    if (typeof t.runtime === 'number' && typeof t.runtimeMins !== 'number') {
+      t.runtimeMins = t.runtime;
     }
-    return 'unknown';
+
+    // Poster shape expected by the UI
+    if (t.poster_url && !(t.poster && t.poster.src)) {
+      t.poster = { src: t.poster_url, licence: 'TMDB', author: '' };
+    }
+
+    // Animation flag
+    t.isAnimated = Boolean(t.is_animation) || Boolean(t.isAnimated) ||
+      (t.genres || []).some(g => /animat|anime/i.test(g));
+
+    // Foreign-language heuristic
+    const langs = (t.languages || []).map(l => String(l || '').toLowerCase()).filter(Boolean);
+    const orig = String(t.original_title_language || t.original_language || '').toLowerCase();
+    const englishCodes = new Set(['en', 'eng', 'english']);
+    const hasEnglish = langs.some(l => l.includes('english') || l === 'en') || englishCodes.has(orig);
+    const hasNonEnglish = langs.some(l => !l.includes('english') && l !== 'en') ||
+      (orig && !englishCodes.has(orig));
+    const nonLatin = /[^\u0000-\u024F]/.test(t.title || '');
+    t.isForeign = (hasNonEnglish && !hasEnglish) || (nonLatin && !hasEnglish);
+
+    // TV status already set in catalogue for most; keep a fallback
+    if (t.type === 'tv' && !t.tvStatus) {
+      t.tvStatus = 'unknown';
+    }
+
+    // Ensure arrays
+    if (!Array.isArray(t.genres)) t.genres = [];
+    if (!Array.isArray(t.cast)) t.cast = [];
+    if (!Array.isArray(t.directors)) t.directors = [];
+
+    return t;
   }
 
   async function load() {
     if (catalogue) return catalogue;
-    const res = await fetch('data.json');
-    if (!res.ok) throw new Error('Could not load data.json');
-    catalogue = await res.json();
-    for (const t of catalogue) {
-      const lang = (t.original_title_language || '').toLowerCase();
-      const langs = (t.languages || []).map(l => (l || '').toLowerCase()).filter(Boolean);
-      const englishCodes = new Set(['en', 'eng', 'english']);
-      const hasEnglish = langs.some(l => l.includes('english') || l === 'en') || englishCodes.has(lang);
-      const hasNonEnglish = langs.some(l => !l.includes('english') && l !== 'en') || (lang && !englishCodes.has(lang));
-      const nonLatin = /[^\u0000-\u024F]/.test(t.title || '');
-      t.isForeign = (hasNonEnglish && !hasEnglish) || (nonLatin && !hasEnglish);
-      t.isAnimated = Boolean(t.is_animation) || (t.genres || []).some(g => /animat|anime/i.test(g));
-      if (t.type === 'tv') t.tvStatus = inferTvStatus(t);
+
+    // Prefer the new combined catalogue; fall back to data.json for compatibility
+    let res = await fetch('streampool-catalogue.json');
+    if (!res.ok) {
+      res = await fetch('data.json');
     }
+    if (!res.ok) throw new Error('Could not load catalogue (streampool-catalogue.json or data.json)');
+
+    catalogue = await res.json();
+    for (const t of catalogue) normalizeTitle(t);
+
+    // People index for search / filmography
     const map = new Map();
     for (const t of catalogue) {
       for (const name of [...(t.cast || []), ...(t.directors || [])]) {
         if (!name) continue;
         const key = name.toLowerCase();
-        if (!map.has(key)) map.set(key, { id: 'p:' + key, name, description: 'From local catalogue', titles: [] });
+        if (!map.has(key)) {
+          map.set(key, { id: 'p:' + key, name, description: 'From catalogue', titles: [] });
+        }
         map.get(key).titles.push(t);
       }
     }
@@ -55,181 +79,71 @@
   async function searchPeople(q) {
     await load();
     const ql = q.toLowerCase().trim();
+    if (!ql) return [];
     const hits = [];
     for (const p of peopleIndex.values()) {
       const name = p.name.toLowerCase();
-      if (name.includes(ql) || ql.split(/\s+/).every(part => name.includes(part))) hits.push(p);
+      if (name.includes(ql) || ql.split(/\s+/).every(part => name.includes(part))) {
+        hits.push(p);
+      }
       if (hits.length >= 8) break;
     }
-    if (hits.length) return hits;
-    if (wiki && wiki.searchPeople) {
-      const remote = await wiki.searchPeople(q);
-      return (remote || []).map(p => ({ ...p, description: (p.description || 'Actor') + ' · not in local sample' }));
-    }
-    return [];
+    return hits;
   }
 
   async function filmography(ids, opts = {}) {
     await load();
     const max = opts.max || 50;
-    const localIds = ids.filter(id => String(id).startsWith('p:'));
-    const remoteIds = ids.filter(id => !String(id).startsWith('p:'));
+    const wanted = new Set(ids.filter(id => String(id).startsWith('p:')));
     const titles = [];
-    const wanted = new Set(localIds);
     for (const p of peopleIndex.values()) {
-      if (wanted.has(p.id)) {
-        for (const t of p.titles) {
-          if (!titles.includes(t)) titles.push(t);
-          if (titles.length >= max) break;
-        }
+      if (!wanted.has(p.id)) continue;
+      for (const t of p.titles) {
+        if (!titles.includes(t)) titles.push(t);
+        if (titles.length >= max) break;
       }
       if (titles.length >= max) break;
-    }
-    if (remoteIds.length && wiki && wiki.filmography) {
-      const remote = await wiki.filmography(remoteIds, { ...opts, max: Math.min(opts.max || 20, 20) });
-      for (const t of (remote.titles || [])) {
-        if (!titles.includes(t)) titles.push(t);
-      }
     }
     return { titles, excluded: [], truncated: false };
   }
 
   async function awardCategories(q) {
-    return [{ id: 'local-award', name: q || 'Awards', description: 'Titles with award records in the local database' }];
+    return [{ id: 'local-award', name: q || 'Awards', description: 'Titles with award records' }];
   }
 
   async function titlesForAward(id, opts = {}) {
     await load();
     const max = opts.max || catalogue.length;
-    const pool = catalogue.slice().sort(() => Math.random() - 0.5);
+    const pool = catalogue.slice().sort((a, b) => {
+      const ra = a.user_rating != null ? a.user_rating : (a.vote_average || 0) / 2;
+      const rb = b.user_rating != null ? b.user_rating : (b.vote_average || 0) / 2;
+      return rb - ra;
+    });
     return { titles: pool.slice(0, max), excluded: [], truncated: false };
   }
 
   async function searchTitles(q, opts = {}) {
     await load();
     const ql = q.toLowerCase();
-    const titles = catalogue.filter(t => (t.title || '').toLowerCase().includes(ql)).slice(0, opts.max || 50);
+    const titles = catalogue
+      .filter(t => (t.title || '').toLowerCase().includes(ql))
+      .slice(0, opts.max || 50);
     return { titles, excluded: [], truncated: false };
   }
 
+  // Catalogue already has runtime / tvStatus / posters from TMDB
   async function enrichMetadata(titles) {
-    if (!titles || !titles.length) return titles;
-    const needMeta = titles.filter(t =>
-      (t.type === 'film' && typeof t.runtimeMins !== 'number') ||
-      (t.type === 'tv' && (!t.tvStatus || t.tvStatus === 'unknown')) 
-    );
-    if (!needMeta.length) return titles;
-
-    await Promise.all(needMeta.slice(0, 12).map(async t => {
-      try {
-        const searchTerm = `${t.title} ${t.year || ''} ${t.type === 'tv' ? 'television series' : 'film'}`.trim();
-        const srUrl = 'https://www.wikidata.org/w/api.php?' + new URLSearchParams({
-          action: 'wbsearchentities',
-          search: searchTerm,
-          language: 'en',
-          uselang: 'en',
-          type: 'item',
-          limit: 3,
-          format: 'json',
-          origin: '*'
-        });
-        const srRes = await fetch(srUrl, { signal: AbortSignal.timeout(6000) });
-        if (!srRes.ok) return;
-        const srJson = await srRes.json();
-        const candidateIds = (srJson.search || []).map(x => x.id);
-        if (!candidateIds.length) return;
-
-        const entUrl = 'https://www.wikidata.org/w/api.php?' + new URLSearchParams({
-          action: 'wbgetentities',
-          ids: candidateIds.join('|'),
-          props: 'claims|labels',
-          languages: 'en',
-          format: 'json',
-          origin: '*'
-        });
-        const entRes = await fetch(entUrl, { signal: AbortSignal.timeout(6000) });
-        if (!entRes.ok) return;
-        const entJson = await entRes.json();
-
-        for (const qid of candidateIds) {
-          const ent = entJson.entities && entJson.entities[qid];
-          if (!ent || !ent.claims) continue;
-          if (t.type === 'film' && ent.claims.P2047 && typeof t.runtimeMins !== 'number') {
-            const dv = ent.claims.P2047[0]?.mainsnak?.datavalue?.value;
-            const amount = dv && Number(String(dv.amount).replace('+', ''));
-            if (amount && amount > 20 && amount < 600) {
-              t.runtimeMins = Math.round(amount);
-            }
-          }
-          if (t.type === 'tv' && (!t.tvStatus || t.tvStatus === 'unknown')) {
-            if (ent.claims.P582 || ent.claims.P2669) {
-              t.tvStatus = 'finished';
-            } else if (ent.claims.P580) {
-              t.tvStatus = 'ongoing';
-            }
-          }
-        }
-      } catch {}
-    }));
-
     return titles;
-  }
-
-  async function wikiPoster(title, type, year) {
-    const kind = type === 'tv' ? 'TV series' : 'film';
-    const disambigCandidates = [
-      `${title} (${kind})`,
-      year ? `${title} (${year} ${kind})` : ''
-    ].filter(Boolean);
-    const albumRe = /\b(studio album|debut album|soundtrack album|discography|record label|extended play|\bep\b|compilation album)\b/i;
-
-    for (const name of disambigCandidates) {
-      try {
-        const r = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(name.replace(/ /g, '_')), {
-          headers: { 'Api-User-Agent': 'Scrollodex/5.0 (thomasabbafoy@gmail.com)' }
-        });
-        if (!r.ok) continue;
-        const j = await r.json();
-        const src = j.thumbnail && j.thumbnail.source;
-        const plot = j.extract || '';
-        if (/may refer to|disambiguation/i.test(plot) || j.type === 'disambiguation') continue;
-        if (albumRe.test(plot)) continue;
-        if (src || plot) return { src, page: j.content_urls && j.content_urls.desktop && j.content_urls.desktop.page, licence: 'Wikipedia', author: '', plot };
-      } catch {}
-    }
-
-    try {
-      const r = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(title.replace(/ /g, '_')), {
-        headers: { 'Api-User-Agent': 'Scrollodex/5.0 (thomasabbafoy@gmail.com)' }
-      });
-      if (r.ok) {
-        const j = await r.json();
-        const src = j.thumbnail && j.thumbnail.source;
-        const plot = j.extract || '';
-        const isDisambig = /may refer to|disambiguation/i.test(plot) || j.type === 'disambiguation';
-        if (!isDisambig && !albumRe.test(plot) && (src || plot)) {
-          return { src, page: j.content_urls && j.content_urls.desktop && j.content_urls.desktop.page, licence: 'Wikipedia', author: '', plot };
-        }
-      }
-    } catch {}
-
-    return null;
   }
 
   async function enrichPosters(titles) {
-    if (!titles || !titles.length) return titles;
-    const withFile = titles.filter(t => t.posterFile && !t.poster);
-    if (withFile.length && wiki && wiki.enrichPosters) {
-      await wiki.enrichPosters(withFile).catch(() => {});
+    for (const t of titles || []) {
+      if (t.poster_url && !(t.poster && t.poster.src)) {
+        t.poster = { src: t.poster_url, licence: 'TMDB', author: '' };
+      }
     }
-    await Promise.all(titles.filter(t => !t.poster).map(async t => {
-      const found = await wikiPoster(t.title, t.type, t.year);
-      if (found && found.src) t.poster = found;
-      if (found && found.plot) { t.plot = found.plot; }
-    }));
     return titles;
   }
-
 
   const STREAMING_PLATFORMS = [
     { id: 'netflix', label: 'Netflix', match: /netflix/i, url: t => `https://www.netflix.com/search?q=${encodeURIComponent(t.title)}` },
