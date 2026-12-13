@@ -1,3 +1,8 @@
+# No build step. The repository root is the publish directory, so
+# .well-known/assetlinks.json is deployed as-is (no redirect).
+[build]
+  publish = "."
+
 # Security headers for the static site. Fonts and scripts are self-hosted.
 # style-src keeps 'unsafe-inline' because cards set style attributes.
 # Posters come from TMDB. Wikidata is used for the More info lookup.
@@ -9,3 +14,8 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     X-Frame-Options = "DENY"
     Content-Security-Policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https://image.tmdb.org data:; media-src 'self' blob:; connect-src 'self' https://www.wikidata.org"
+
+[[headers]]
+  for = "/.well-known/assetlinks.json"
+  [headers.values]
+    Content-Type = "application/json"
