@@ -1152,8 +1152,30 @@ h1 span {
   color: var(--muted);
 }
 .footer-left { display: flex; align-items: center; gap: 8px; }
+.footer-brand-col { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .footer-notes { display: flex; flex-direction: column; gap: 6px; max-width: 720px; line-height: 1.45; }
 .footer-note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.tip-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid #c42840;
+  background: rgba(196, 40, 64, 0.16);
+  color: #f5f6fa;
+  text-decoration: none;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+}
+.tip-pill:hover { background: rgba(196, 40, 64, 0.28); }
+.tip-pill:focus-visible { outline: 2px solid #ff7a86; outline-offset: 3px; }
+.tip-note { color: var(--muted); font-size: 11px; line-height: 1.4; }
+@media (max-width: 720px) {
+  .site-footer { flex-direction: column; align-items: flex-start; }
+  .footer-notes { max-width: none; }
+}
 
 /* =========================================================
    RESPONSIVE
