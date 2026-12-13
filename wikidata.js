@@ -1,6 +1,6 @@
 // Data provider: the only file that knows about Wikidata. Interface: searchPeople(), filmography(), enrichPosters().
 (function(root){
-const API='https://www.wikidata.org/w/api.php', UA='Scrollodex/2.1 (thomasabbafoy@gmail.com)';
+const API='https://www.wikidata.org/w/api.php', UA='StreamPool/5.3 (https://streampool.netlify.app)';
 const TTL=7*864e5, mem=new Map(); let queue=Promise.resolve();
 const store={get(k){try{const v=mem.get(k)||JSON.parse(root.localStorage.getItem('sdx:'+k));return v&&Date.now()-v.t<TTL?v.d:null}catch{return mem.get(k)?.d||null}},
  set(k,d){const v={t:Date.now(),d};mem.set(k,v);try{root.localStorage.setItem('sdx:'+k,JSON.stringify(v))}catch{}}};
