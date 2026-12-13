@@ -1,0 +1,983 @@
+// Stream Pool v5.0 — Filter -> Tinder Swipe Deck -> 6-Contender Elimination Roulette
+const $ = id => document.getElementById(id);
+
+// ---------- Persistent state ----------
+let saved = [];
+let watched = [];
+let streak = 0;
+const WATCHED_CAP = 250;
+
+try {
+  saved = JSON.parse(localStorage.getItem('sdx-watchlist')) || [];
+  watched = JSON.parse(localStorage.getItem('sdx-watched')) || [];
+  streak = Number(localStorage.getItem('sdx-streak')) || 0;
+} catch {}
+
+const keyOf = t => t.id || `${(t.title || '').toLowerCase()}|${t.year || ''}`;
+const isSaved = t => saved.some(s => keyOf(s) === keyOf(t));
+const isWatched = t => watched.some(w => keyOf(w) === keyOf(t));
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function persistWatched() {
+  try {
+    watched = watched.slice(0, WATCHED_CAP);
+    localStorage.setItem('sdx-watched', JSON.stringify(watched));
+  } catch {}
+}
+
+function markWatched(t) {
+  if (!t || !t.title) return;
+  const k = keyOf(t);
+  watched = watched.filter(w => keyOf(w) !== k);
+  watched.unshift({
+    id: t.id || null,
+    title: t.title,
+    year: t.year || null,
+    type: t.type || null,
+    lockedAt: Date.now()
+  });
+  persistWatched();
+}
+
+function unmarkWatched(keyOrIndex) {
+  if (typeof keyOrIndex === 'number') {
+    watched.splice(keyOrIndex, 1);
+  } else {
+    watched = watched.filter(w => keyOf(w) !== keyOrIndex);
+  }
+  persistWatched();
+}
+
+function clearWatched() {
+  watched = [];
+  persistWatched();
+}
+
+function updateBadges() {
+  $('savedCount').textContent = saved.length;
+  $('streakCount').textContent = streak;
+}
+updateBadges();
+
+// ---------- Filter definitions ----------
+const MOVIE_GENRES = [
+  { id: 'any', label: 'Any', match: () => true },
+  { id: 'action', label: 'Action', match: g => /\baction\b/.test(g) },
+  { id: 'adventure', label: 'Adventure', match: g => /\badventure\b/.test(g) },
+  { id: 'animation', label: 'Animation', match: g => /animat|anime/.test(g) },
+  { id: 'comedy', label: 'Comedy', match: g => /\bcomedy\b|comedic|sitcom/.test(g) },
+  { id: 'crime', label: 'Crime', match: g => /\bcrime\b|gangster|heist|noir/.test(g) },
+  { id: 'documentary', label: 'Documentary', match: g => /documentary|docudrama/.test(g) },
+  { id: 'drama', label: 'Drama', match: g => /\bdrama\b|melodrama/.test(g) },
+  { id: 'family', label: 'Family', match: g => /\bfamily\b|children/.test(g) },
+  { id: 'fantasy', label: 'Fantasy', match: g => /\bfantasy\b/.test(g) },
+  { id: 'history', label: 'History', match: g => /histor/.test(g) },
+  { id: 'horror', label: 'Horror', match: g => /\bhorror\b|slasher|zombie/.test(g) },
+  { id: 'music', label: 'Music', match: g => /\bmusic\b|\bmusical\b|concert|rock opera/.test(g) },
+  { id: 'mystery', label: 'Mystery', match: g => /\bmystery\b|detective|whodunit/.test(g) },
+  { id: 'romance', label: 'Romance', match: g => /romanc|romantic/.test(g) },
+  { id: 'scifi', label: 'Science fiction', match: g => /science fiction|sci-fi|cyberpunk|space opera/.test(g) },
+  { id: 'thriller', label: 'Thriller', match: g => /\bthriller\b|suspense|psychological/.test(g) },
+  { id: 'war', label: 'War', match: g => /\bwar\b|anti-war|military/.test(g) },
+  { id: 'western', label: 'Western', match: g => /\bwestern\b/.test(g) }
+];
+
+const TV_GENRES = [
+  { id: 'any', label: 'Any', match: () => true },
+  { id: 'drama', label: 'Drama', match: g => /\bdrama\b|soap opera|telenovela|melodrama/.test(g) },
+  { id: 'comedy', label: 'Comedy', match: g => /\bcomedy\b|sitcom|sketch/.test(g) },
+  { id: 'scifi_fantasy', label: 'Sci-fi & Fantasy', match: g => /science fiction|sci-fi|fantasy|supernatural|tokusatsu/.test(g) },
+  { id: 'thriller_mystery_horror', label: 'Thriller, Mystery & Horror', match: g => /thriller|mystery|horror|crime|detective|suspense/.test(g) },
+  { id: 'action_adventure', label: 'Action & Adventure', match: g => /action|adventure|martial arts|superhero/.test(g) },
+  { id: 'animation_anime', label: 'Animation & Anime', match: g => /animat|anime/.test(g) },
+  { id: 'reality', label: 'Reality', match: g => /reality|game show|talent show|talk show/.test(g) },
+  { id: 'documentary', label: 'Documentary', match: g => /documentary|docudrama/.test(g) }
+];
+
+
+const STREAMING_FILTERS = [
+  { id: 'any', label: 'Any service' },
+  { id: 'netflix', label: 'Netflix', match: /netflix/i },
+  { id: 'prime', label: 'Prime Video', match: /amazon prime|prime video/i },
+  { id: 'disney', label: 'Disney+', match: /disney\+|disney plus/i },
+  { id: 'apple', label: 'Apple TV+', match: /apple tv\+|apple tv plus/i },
+  { id: 'iplayer', label: 'BBC iPlayer', match: /bbc iplayer|bbc one|bbc two|bbc three|bbc four|\bbbc\b/i },
+  { id: 'itvx', label: 'ITVX', match: /itvx|\bitv\b/i },
+  { id: 'c4', label: 'Channel 4', match: /channel 4|all 4/i },
+  { id: 'now', label: 'Sky / NOW', match: /\bsky\b|now tv|\bnow\b/i },
+  { id: 'paramount', label: 'Paramount+', match: /paramount\+|paramount plus/i }
+];
+
+function getStreamingList(t) {
+  // Only answers from the availability service count; descriptions and broadcasters are not evidence.
+  return t.availabilityChecked ? t.streaming : [];
+}
+
+async function lookupStreaming(t) {
+  if (t.availabilityChecked) return true;
+  const key = 'sp-stream:' + [t.type, t.year, t.title].join('|');
+  try {
+    const hit = JSON.parse(localStorage.getItem(key));
+    if (hit && Date.now() - hit.at < 864e5) { t.streaming = hit.services; t.availabilityChecked = true; return true; }
+  } catch {}
+  if (!t.year) return false;
+  try {
+    const res = await fetch('/api/streaming?' + new URLSearchParams({ title: t.title, year: t.year, type: t.type }), { signal: AbortSignal.timeout(8000) });
+    const data = await res.json();
+    if (!res.ok || !data.matched) return false;
+    t.streaming = data.services;
+    t.availabilityChecked = true;
+    try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), services: data.services })); } catch {}
+    return true;
+  } catch { return false; }
+}
+
+function getStreamingBadgeHtml(t) {
+  const list = getStreamingList(t);
+  if (list.length) {
+    const names = list.slice(0, 2).map(s => escapeHtml(s.name)).join(' · ');
+    return `<div class="stream-banner available"><span class="stream-dot"></span><span>Watch on <strong>${names}</strong></span></div>`;
+  }
+  const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(`where to watch ${t.title} ${t.year || ''} UK streaming`)}`;
+  return `<div class="stream-banner unknown"><span>Streaming service unconfirmed in data</span> · <a href="${searchUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Check availability ↗</a></div>`;
+}
+
+function getServiceLaunchUrl(t, serviceName) {
+  const platforms = catalogueProvider.STREAMING_PLATFORMS || [];
+  const p = platforms.find(x => x.label.toLowerCase() === (serviceName || '').toLowerCase() || x.match.test(serviceName || ''));
+  if (p && typeof p.url === 'function') return p.url(t);
+  return `https://www.google.com/search?q=${encodeURIComponent(`watch ${t.title} ${t.year || ''} ${serviceName || 'streaming'}`)}`;
+}
+
+// ---------- App State ----------
+const state = {
+  mode: 'film',
+  movie: {
+    genres: new Set(['any']),
+    yearMode: 'any',
+    singleYear: '',
+    awardsOnly: false,
+    runtime: 'any',
+    streaming: new Set(['any']),
+    confirmedStreamOnly: false
+  },
+  tv: {
+    genres: new Set(['any']),
+    yearMode: 'any',
+    singleYear: '',
+    awardsOnly: false,
+    status: 'any',
+    streaming: new Set(['any']),
+    confirmedStreamOnly: false
+  },
+  catalogue: [],
+  deck: [],
+  deckIndex: 0,
+  skippedHistory: [],
+  wheelSlots: [],
+  rouletteContestants: [],
+  rouletteRunning: false,
+  rouletteWinner: null
+};
+
+// ---------- Stage switching ----------
+function switchStage(stageId) {
+  ['filterStage', 'swipeStage', 'rouletteStage'].forEach(id => {
+    $(id).classList.toggle('hidden', id !== stageId);
+  });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---------- Render Genre Chips ----------
+function renderGenreChips(containerId, genreDefs, selectedSet, onChange) {
+  const container = $(containerId);
+  container.innerHTML = genreDefs.map(g => {
+    const active = selectedSet.has(g.id);
+    return `<button type="button" class="genre-chip ${active ? 'active' : ''}" data-gid="${g.id}">${escapeHtml(g.label)}</button>`;
+  }).join('');
+
+  container.querySelectorAll('.genre-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const gid = btn.dataset.gid;
+      if (gid === 'any') {
+        selectedSet.clear();
+        selectedSet.add('any');
+      } else {
+        selectedSet.delete('any');
+        if (selectedSet.has(gid)) {
+          selectedSet.delete(gid);
+          if (selectedSet.size === 0) selectedSet.add('any');
+        } else {
+          selectedSet.add(gid);
+        }
+      }
+      renderGenreChips(containerId, genreDefs, selectedSet, onChange);
+      onChange();
+    });
+  });
+}
+
+// ---------- Populate Year Dropdowns ----------
+function populateYearSelects() {
+  const currentYear = Math.max(2026, new Date().getFullYear());
+  const years = [];
+  for (let y = currentYear; y >= 1960; y--) {
+    years.push(y);
+  }
+  const optionsHtml = years.map(y => `<option value="${y}">${y}</option>`).join('');
+
+  const mSel = $('movieYearSelect');
+  mSel.innerHTML = optionsHtml;
+  state.movie.singleYear = String(years[0]);
+
+  const tSel = $('tvYearSelect');
+  tSel.innerHTML = optionsHtml;
+  state.tv.singleYear = String(years[0]);
+}
+
+// ---------- Filtering Logic ----------
+function titleMatchesCurrentFilters(t) {
+  if (t.type !== state.mode) return false;
+  if (isWatched(t)) return false;
+  if (!state.includeForeign && t.isForeign) return false;
+
+  const blurb = `${t.plot || ''} ${t.description || ''}`;
+  const genreText = (t.genres || []).join(' ');
+  if (/may refer to|disambiguation/i.test(blurb)) return false;
+  if (/\b(studio album|debut album|soundtrack album|discography|record label|extended play|\bep\b|compilation album)\b/i.test(`${blurb} ${genreText}`)) return false;
+
+  const gLower = (t.genres || []).map(g => g.toLowerCase());
+
+  if (state.mode === 'film') {
+    const f = state.movie;
+    if (!f.genres.has('any')) {
+      const activeDefs = MOVIE_GENRES.filter(def => f.genres.has(def.id));
+      const hitsGenre = activeDefs.some(def => gLower.some(g => def.match(g)));
+      if (!hitsGenre) return false;
+    }
+    if (f.yearMode === 'pre2005' && (!t.year || t.year >= 2005)) return false;
+    if (f.yearMode === 'post2005' && (!t.year || t.year < 2005)) return false;
+    if (f.yearMode === 'single' && String(t.year || '') !== String(f.singleYear)) return false;
+    if (f.awardsOnly) {
+      const wins = t.win_count || (t.awards || []).filter(a => a.status === 'Won').length;
+      if (wins <= 0) return false;
+    }
+    if (f.runtime !== 'any' && typeof t.runtimeMins === 'number') {
+      if (f.runtime === 'short' && t.runtimeMins > 90) return false;
+      if (f.runtime === 'medium' && (t.runtimeMins <= 90 || t.runtimeMins > 120)) return false;
+      if (f.runtime === 'long' && t.runtimeMins <= 120) return false;
+    }
+    return true;
+  } else {
+    const f = state.tv;
+    if (!f.genres.has('any')) {
+      const activeDefs = TV_GENRES.filter(def => f.genres.has(def.id));
+      const hitsGenre = activeDefs.some(def => gLower.some(g => def.match(g)));
+      if (!hitsGenre) return false;
+    }
+    if (f.yearMode === 'pre2005' && (!t.year || t.year >= 2005)) return false;
+    if (f.yearMode === 'post2005' && (!t.year || t.year < 2005)) return false;
+    if (f.yearMode === 'single' && String(t.year || '') !== String(f.singleYear)) return false;
+    if (f.awardsOnly) {
+      const wins = t.win_count || (t.awards || []).filter(a => a.status === 'Won').length;
+      if (wins <= 0) return false;
+    }
+    if (f.status !== 'any') {
+      const st = t.tvStatus || t.status || 'unknown';
+      if (f.status === 'finished' && st === 'ongoing') return false;
+      if (f.status === 'ongoing' && st === 'finished') return false;
+    }
+    return true;
+  }
+}
+
+function getFilteredPool() {
+  const matches = state.catalogue.filter(titleMatchesCurrentFilters);
+  for (let i = matches.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [matches[i], matches[j]] = [matches[j], matches[i]];
+  }
+  return matches;
+}
+
+function updateMatchPreview() {
+  const count = state.catalogue.filter(titleMatchesCurrentFilters).length;
+  const label = state.mode === 'film' ? (count === 1 ? 'movie' : 'movies') : (count === 1 ? 'TV show' : 'TV shows');
+  $('matchPreviewText').innerHTML = count > 0
+    ? `<strong>${count}</strong> ${label} ready to swipe`
+    : `<span class="warn-text">0 ${label} match — try loosening a filter</span>`;
+  $('startSwipeBtn').disabled = count === 0;
+}
+
+function buildFilterSummaryText() {
+  const isFilm = state.mode === 'film';
+  const f = isFilm ? state.movie : state.tv;
+  const defs = isFilm ? MOVIE_GENRES : TV_GENRES;
+  const parts = [isFilm ? 'Movies' : 'TV Shows'];
+
+  if (f.genres.has('any')) {
+    parts.push('Any Genre (Random)');
+  } else {
+    const names = defs.filter(d => f.genres.has(d.id)).map(d => d.label);
+    parts.push(names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : ''));
+  }
+
+  if (f.yearMode === 'pre2005') parts.push('Pre-2005');
+  else if (f.yearMode === 'post2005') parts.push('Post-2005');
+  else if (f.yearMode === 'single' && f.singleYear) parts.push(f.singleYear);
+
+  if (f.awardsOnly) parts.push('Award Winners');
+  if (isFilm && f.runtime !== 'any') {
+    parts.push(f.runtime === 'short' ? '≤90m' : f.runtime === 'medium' ? '90m–2h' : '2h+');
+  }
+  if (!isFilm && f.status !== 'any') {
+    parts.push(f.status === 'finished' ? 'Finished Run' : 'Still Running');
+  }
+  return parts.join(' • ');
+}
+
+// ---------- Wire Filter Controls ----------
+document.querySelectorAll('.mode-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.mode-tab').forEach(t => {
+      t.classList.remove('active');
+      t.setAttribute('aria-selected', 'false');
+    });
+    tab.classList.add('active');
+    tab.setAttribute('aria-selected', 'true');
+    state.mode = tab.dataset.mode;
+    $('movieSection').classList.toggle('hidden', state.mode !== 'film');
+    $('tvSection').classList.toggle('hidden', state.mode !== 'tv');
+    updateMatchPreview();
+  });
+});
+
+function bindYearModeGroup(groupId, wrapId, selectId, targetObj) {
+  document.querySelectorAll(`#${groupId} .opt-pill`).forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll(`#${groupId} .opt-pill`).forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      targetObj.yearMode = btn.dataset.yearMode;
+      $(wrapId).classList.toggle('hidden', targetObj.yearMode !== 'single');
+      updateMatchPreview();
+    });
+  });
+  $(selectId).addEventListener('change', e => {
+    targetObj.singleYear = e.target.value;
+    updateMatchPreview();
+  });
+}
+
+bindYearModeGroup('movieYearMode', 'movieSingleYearWrap', 'movieYearSelect', state.movie);
+bindYearModeGroup('tvYearMode', 'tvSingleYearWrap', 'tvYearSelect', state.tv);
+
+$('movieAwardsOnly').addEventListener('change', e => {
+  state.movie.awardsOnly = e.target.checked;
+  updateMatchPreview();
+});
+$('tvAwardsOnly').addEventListener('change', e => {
+  state.tv.awardsOnly = e.target.checked;
+  updateMatchPreview();
+});
+
+document.querySelectorAll('#movieRuntimeGroup .opt-pill').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#movieRuntimeGroup .opt-pill').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.movie.runtime = btn.dataset.runtime;
+    updateMatchPreview();
+  });
+});
+
+document.querySelectorAll('#tvStatusGroup .opt-pill').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#tvStatusGroup .opt-pill').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.tv.status = btn.dataset.status;
+    updateMatchPreview();
+  });
+});
+
+
+$('movieConfirmedStreamOnly').addEventListener('change', e => {
+  state.movie.confirmedStreamOnly = e.target.checked;
+  updateMatchPreview();
+});
+$('tvConfirmedStreamOnly').addEventListener('change', e => {
+  state.tv.confirmedStreamOnly = e.target.checked;
+  updateMatchPreview();
+});
+
+// ---------- Stage 2: Tinder-Style Swipe Deck ----------
+async function startSwipeSession() {
+  state.deck = getFilteredPool();
+  state.deckIndex = 0;
+  state.skippedHistory = [];
+  state.wheelSlots = state.wheelSlots.filter(t => t.type === state.mode);
+
+  $('activeFilterSummary').textContent = buildFilterSummaryText();
+  switchStage('swipeStage');
+  renderWheelTray();
+
+  $('swipeLoading').classList.remove('hidden');
+  $('cardStack').innerHTML = '';
+
+  const previewBatch = state.deck.slice(0, 8);
+  await Promise.all([
+    catalogueProvider.enrichPosters ? catalogueProvider.enrichPosters(previewBatch).catch(() => {}) : Promise.resolve(),
+    catalogueProvider.enrichMetadata ? catalogueProvider.enrichMetadata(previewBatch).catch(() => {}) : Promise.resolve()
+  ]);
+
+  if ((state.mode === 'film' && state.movie.runtime !== 'any') || (state.mode === 'tv' && state.tv.status !== 'any')) {
+    state.deck = state.deck.filter(titleMatchesCurrentFilters);
+  }
+
+  $('swipeLoading').classList.add('hidden');
+  renderSwipeCard();
+}
+
+function renderPosterHtml(t) {
+  if (t.poster && t.poster.src) {
+    return `<div class="swipe-poster"><img src="${escapeHtml(t.poster.src)}" alt="${escapeHtml(t.title)}" draggable="false"></div>`;
+  }
+  const hue = [...(t.title || '')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 17);
+  return `<div class="swipe-poster"><div class="poster-fallback" style="background:linear-gradient(145deg,hsl(${hue} 52% 30%),hsl(${(hue + 55) % 360} 48% 15%))"><h3>${escapeHtml(t.title)}</h3><span>${t.year || ''}</span></div></div>`;
+}
+
+function renderSwipeCard() {
+  const stack = $('cardStack');
+  const remaining = Math.max(0, state.deck.length - state.deckIndex);
+  $('deckCounterBadge').textContent = `${remaining} left in deck`;
+  $('btnUndoSwipe').disabled = state.skippedHistory.length === 0;
+
+  const wheelFull = state.wheelSlots.length >= 6;
+  $('btnSwipeRight').disabled = wheelFull || remaining === 0;
+  $('btnSwipeLeft').disabled = remaining === 0;
+
+  const upcoming = state.deck.slice(state.deckIndex, state.deckIndex + 4);
+  if (upcoming.length) {
+    catalogueProvider.enrichPosters?.(upcoming).then(() => {
+      const activeImg = stack.querySelector('.swipe-card.top-card .swipe-poster');
+      const current = state.deck[state.deckIndex];
+      if (activeImg && current && current.poster && current.poster.src && !activeImg.querySelector('img')) {
+        activeImg.innerHTML = `<img src="${escapeHtml(current.poster.src)}" alt="${escapeHtml(current.title)}" draggable="false">`;
+      }
+    }).catch(() => {});
+    catalogueProvider.enrichMetadata?.(upcoming).catch(() => {});
+  }
+
+  if (wheelFull) {
+    stack.innerHTML = `
+      <div class="deck-complete-card">
+        <div class="complete-icon">🎡</div>
+        <h3>Wheel Full (6 / 6)!</h3>
+        <p>You've locked 6 contenders onto the roulette wheel. Ready to eliminate them down to one winner?</p>
+        <button type="button" class="deal-button" id="stackReadyBtn">
+          <span class="deal-text">Open Elimination Wheel</span>
+          <span class="deal-icon">→</span>
+        </button>
+      </div>`;
+    $('stackReadyBtn')?.addEventListener('click', openRouletteStage);
+    return;
+  }
+
+  if (state.deckIndex >= state.deck.length) {
+    stack.innerHTML = `
+      <div class="deck-complete-card">
+        <div class="complete-icon">📭</div>
+        <h3>End of Matching Deck</h3>
+        <p>You've swiped through all matching titles (${state.wheelSlots.length}/6 slots filled). Broaden your filters to add more, or spin with what you have.</p>
+        <div class="empty-actions">
+          <button type="button" class="quiet-button" id="deckBackFilterBtn">← Broaden Filters</button>
+          ${state.wheelSlots.length >= 2 ? `<button type="button" class="deal-button compact" id="spinPartialBtn">Spin with ${state.wheelSlots.length} Titles</button>` : ''}
+        </div>
+      </div>`;
+    $('deckBackFilterBtn')?.addEventListener('click', () => switchStage('filterStage'));
+    $('spinPartialBtn')?.addEventListener('click', openRouletteStage);
+    return;
+  }
+
+  const visibleCards = state.deck.slice(state.deckIndex, state.deckIndex + 2).reverse();
+  stack.innerHTML = visibleCards.map((t, revIdx) => {
+    const isTop = revIdx === visibleCards.length - 1;
+    const wins = t.win_count || (t.awards || []).filter(a => a.status === 'Won').length;
+    const metaBadges = [
+      t.type === 'tv' ? 'TV Series' : 'Movie',
+      t.year || 'N/A',
+      typeof t.runtimeMins === 'number' ? `${t.runtimeMins}m` : '',
+      t.type === 'tv' && t.tvStatus === 'finished' ? 'Finished Run' : (t.type === 'tv' && t.tvStatus === 'ongoing' ? 'Running' : ''),
+      wins > 0 ? `🏆 ${wins} win${wins === 1 ? '' : 's'}` : ''
+    ].filter(Boolean);
+
+    return `
+      <article class="swipe-card ${isTop ? 'top-card' : 'back-card'}" data-key="${escapeHtml(keyOf(t))}">
+        <div class="swipe-stamp stamp-like">ADD TO WHEEL</div>
+        <div class="swipe-stamp stamp-nope">SKIP</div>
+
+        <div class="swipe-card-top">
+          ${metaBadges.map(b => `<span class="pill">${escapeHtml(String(b))}</span>`).join('')}
+        </div>
+
+        ${renderPosterHtml(t)}
+
+        <div class="swipe-card-body">
+          <h3>${escapeHtml(t.title)}</h3>
+          ${getStreamingBadgeHtml(t)}
+          <p class="swipe-desc">${escapeHtml(t.plot || t.description || 'Matches your selected criteria.')}</p>
+          <div class="tag-row">
+            ${(t.genres || []).slice(0, 3).map(g => `<span class="vibe-tag">${escapeHtml(g)}</span>`).join('')}
+          </div>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  const topCard = stack.querySelector('.swipe-card.top-card');
+  if (topCard) attachSwipeGestures(topCard);
+}
+
+function attachSwipeGestures(card) {
+  let startX = 0;
+  let startY = 0;
+  let currentX = 0;
+  let dragging = false;
+
+  const likeStamp = card.querySelector('.stamp-like');
+  const nopeStamp = card.querySelector('.stamp-nope');
+
+  const onDown = e => {
+    if (e.button !== undefined && e.button !== 0) return;
+    dragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    currentX = 0;
+    card.style.transition = 'none';
+    card.setPointerCapture?.(e.pointerId);
+  };
+
+  const onMove = e => {
+    if (!dragging) return;
+    currentX = e.clientX - startX;
+    const currentY = (e.clientY - startY) * 0.25;
+    const rotate = currentX * 0.05;
+    card.style.transform = `translate(${currentX}px, ${currentY}px) rotate(${rotate}deg)`;
+
+    const ratio = Math.min(1, Math.abs(currentX) / 110);
+    if (currentX > 15) {
+      likeStamp.style.opacity = ratio;
+      nopeStamp.style.opacity = 0;
+    } else if (currentX < -15) {
+      nopeStamp.style.opacity = ratio;
+      likeStamp.style.opacity = 0;
+    } else {
+      likeStamp.style.opacity = 0;
+      nopeStamp.style.opacity = 0;
+    }
+  };
+
+  const onUp = () => {
+    if (!dragging) return;
+    dragging = false;
+    card.style.transition = 'transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.25s ease';
+    if (currentX > 95) {
+      triggerSwipe('right');
+    } else if (currentX < -95) {
+      triggerSwipe('left');
+    } else {
+      card.style.transform = '';
+      likeStamp.style.opacity = 0;
+      nopeStamp.style.opacity = 0;
+    }
+  };
+
+  card.addEventListener('pointerdown', onDown);
+  card.addEventListener('pointermove', onMove);
+  card.addEventListener('pointerup', onUp);
+  card.addEventListener('pointercancel', onUp);
+}
+
+function triggerSwipe(direction) {
+  if (state.deckIndex >= state.deck.length) return;
+  if (direction === 'right' && state.wheelSlots.length >= 6) return;
+
+  const current = state.deck[state.deckIndex];
+  const topCard = $('cardStack').querySelector('.swipe-card.top-card');
+
+  const advance = () => {
+    if (direction === 'right') {
+      if (!state.wheelSlots.some(x => keyOf(x) === keyOf(current)) && state.wheelSlots.length < 6) {
+        state.wheelSlots.push(current);
+      }
+    } else {
+      state.skippedHistory.push({ index: state.deckIndex, title: current });
+    }
+    state.deckIndex += 1;
+    renderWheelTray();
+    renderSwipeCard();
+  };
+
+  if (topCard) {
+    topCard.style.transition = 'transform 0.26s ease-out, opacity 0.24s ease-out';
+    const flyX = direction === 'right' ? 420 : -420;
+    const rot = direction === 'right' ? 18 : -18;
+    const stamp = topCard.querySelector(direction === 'right' ? '.stamp-like' : '.stamp-nope');
+    if (stamp) stamp.style.opacity = 1;
+    topCard.style.transform = `translate(${flyX}px, 24px) rotate(${rot}deg)`;
+    topCard.style.opacity = '0';
+    setTimeout(advance, 220);
+  } else {
+    advance();
+  }
+}
+
+$('btnSwipeLeft').addEventListener('click', () => triggerSwipe('left'));
+$('btnSwipeRight').addEventListener('click', () => triggerSwipe('right'));
+$('btnUndoSwipe').addEventListener('click', () => {
+  if (!state.skippedHistory.length) return;
+  const prev = state.skippedHistory.pop();
+  state.deckIndex = prev.index;
+  renderSwipeCard();
+});
+
+document.addEventListener('keydown', e => {
+  if ($('swipeStage').classList.contains('hidden')) return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); triggerSwipe('left'); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); triggerSwipe('right'); }
+});
+
+// ---------- 6-Slot Wheel Tray ----------
+function renderWheelTray() {
+  const count = state.wheelSlots.length;
+  $('wheelSlotHeading').textContent = `${count} / 6 Slots Filled`;
+  $('clearWheelBtn').classList.toggle('hidden', count === 0);
+
+  const slotsHtml = [];
+  for (let i = 0; i < 6; i++) {
+    const item = state.wheelSlots[i];
+    if (item) {
+      slotsHtml.push(`
+        <div class="wheel-slot filled">
+          <span class="slot-num">${i + 1}</span>
+          <div class="slot-info">
+            <strong>${escapeHtml(item.title)}</strong>
+            <small>${item.year || ''}${getStreamingList(item).length ? ' · ' + escapeHtml(getStreamingList(item).map(s => s.name).join(', ')) : ' · Check stream'}</small>
+          </div>
+          <button type="button" class="slot-remove" data-remove-slot="${i}" aria-label="Remove ${escapeHtml(item.title)}">×</button>
+        </div>
+      `);
+    } else {
+      slotsHtml.push(`
+        <div class="wheel-slot empty">
+          <span class="slot-num">${i + 1}</span>
+          <span class="slot-placeholder">Swipe right to fill slot ${i + 1}</span>
+        </div>
+      `);
+    }
+  }
+  $('wheelSlotsList').innerHTML = slotsHtml.join('');
+
+  $('wheelSlotsList').querySelectorAll('[data-remove-slot]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.removeSlot);
+      state.wheelSlots.splice(idx, 1);
+      renderWheelTray();
+      renderSwipeCard();
+    });
+  });
+
+  const btn = $('goToRouletteBtn');
+  if (count === 6) {
+    btn.disabled = false;
+    $('goToRouletteText').textContent = 'Proceed to Roulette Wheel';
+  } else {
+    btn.disabled = true;
+    const need = 6 - count;
+    $('goToRouletteText').textContent = `Swipe Right on ${need} More`;
+  }
+}
+
+$('clearWheelBtn').addEventListener('click', () => {
+  state.wheelSlots = [];
+  renderWheelTray();
+  renderSwipeCard();
+});
+
+$('startSwipeBtn').addEventListener('click', startSwipeSession);
+$('backToFiltersBtn').addEventListener('click', () => switchStage('filterStage'));
+$('goToRouletteBtn').addEventListener('click', openRouletteStage);
+
+// ---------- Stage 3: 6-Contender Elimination Roulette ----------
+function openRouletteStage() {
+  if (state.wheelSlots.length < 2) return;
+  state.rouletteContestants = state.wheelSlots.map(t => ({ title: t, eliminated: false }));
+  state.rouletteRunning = false;
+  state.rouletteWinner = null;
+
+  const total = state.rouletteContestants.length;
+  $('rouletteRemainingBadge').textContent = `${total} Contenders Ready`;
+  $('rouletteHeadline').textContent = `${total} Titles Enter. 1 Survives.`;
+  $('rouletteSubline').textContent = 'Press Begin to randomly eliminate contenders one by one until your watch is chosen.';
+  $('eliminationTicker').innerHTML = 'Ready when you are — tap <strong>Begin</strong> to spin.';
+  $('winnerRevealBox').classList.add('hidden');
+  $('winnerRevealBox').innerHTML = '';
+
+  const beginBtn = $('beginRouletteBtn');
+  beginBtn.disabled = false;
+  beginBtn.classList.remove('hidden');
+  beginBtn.innerHTML = `<span>BEGIN</span><small>Eliminate ${total - 1}</small>`;
+
+  renderRouletteRing(-1);
+  switchStage('rouletteStage');
+}
+
+function renderRouletteRing(highlightedIdx = -1) {
+  const ring = $('rouletteRing');
+  const total = state.rouletteContestants.length;
+  ring.innerHTML = state.rouletteContestants.map((c, idx) => {
+    const angleDeg = (360 / total) * idx - 90;
+    const classes = [
+      'roulette-node',
+      c.eliminated ? 'eliminated' : 'alive',
+      idx === highlightedIdx ? 'spotlight' : '',
+      state.rouletteWinner && keyOf(state.rouletteWinner) === keyOf(c.title) ? 'champion' : ''
+    ].filter(Boolean).join(' ');
+
+    return `
+      <div class="${classes}" style="--angle: ${angleDeg}deg;" data-ridx="${idx}">
+        <span class="node-index">#${idx + 1}</span>
+        <strong class="node-title">${escapeHtml(c.title.title)}</strong>
+        <small class="node-year">${c.title.year || ''}</small>
+        ${c.eliminated ? '<span class="node-out-tag">OUT</span>' : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function runEliminationRoulette() {
+  if (state.rouletteRunning) return;
+  state.rouletteRunning = true;
+  const beginBtn = $('beginRouletteBtn');
+  beginBtn.disabled = true;
+
+  while (true) {
+    const aliveIndices = state.rouletteContestants
+      .map((c, idx) => (!c.eliminated ? idx : -1))
+      .filter(idx => idx !== -1);
+
+    if (aliveIndices.length <= 1) break;
+
+    $('rouletteRemainingBadge').textContent = `${aliveIndices.length} Remaining`;
+    beginBtn.innerHTML = `<span>SPINNING</span><small>${aliveIndices.length} left</small>`;
+    $('eliminationTicker').innerHTML = `Spinning among <strong>${aliveIndices.length}</strong> contenders…`;
+
+    const victimIdx = aliveIndices[Math.floor(Math.random() * aliveIndices.length)];
+
+    const hops = 10 + Math.floor(Math.random() * 6);
+    let cursor = Math.floor(Math.random() * aliveIndices.length);
+    for (let step = 0; step < hops; step++) {
+      const idx = aliveIndices[cursor % aliveIndices.length];
+      renderRouletteRing(idx);
+      await sleep(65 + step * 14);
+      cursor++;
+    }
+
+    renderRouletteRing(victimIdx);
+    const victimTitle = state.rouletteContestants[victimIdx].title.title;
+    $('eliminationTicker').innerHTML = `❌ Eliminated: <strong>${escapeHtml(victimTitle)}</strong>`;
+    await sleep(420);
+
+    state.rouletteContestants[victimIdx].eliminated = true;
+    renderRouletteRing(-1);
+
+    const stillAlive = state.rouletteContestants.filter(c => !c.eliminated).length;
+    $('rouletteRemainingBadge').textContent = `${stillAlive} Remaining`;
+    await sleep(650);
+  }
+
+  const survivor = state.rouletteContestants.find(c => !c.eliminated);
+  state.rouletteRunning = false;
+  if (survivor) {
+    state.rouletteWinner = survivor.title;
+    renderRouletteRing(-1);
+    crownRouletteWinner(survivor.title);
+  }
+}
+
+function crownRouletteWinner(winner) {
+  streak += 1;
+  try { localStorage.setItem('sdx-streak', String(streak)); } catch {}
+  markWatched(winner);
+  updateBadges();
+
+  $('beginRouletteBtn').classList.add('hidden');
+  $('rouletteRemainingBadge').textContent = '🏆 Winner Chosen';
+  $('rouletteHeadline').textContent = `Tonight's Winner: ${winner.title}`;
+  $('rouletteSubline').textContent = '5 eliminated, 1 left standing. Added to Already Watched so it stays out of future rounds.';
+  $('eliminationTicker').innerHTML = `🎉 Last one standing: <strong>${escapeHtml(winner.title)}</strong>!`;
+
+  const winnerStreams = getStreamingList(winner);
+  const searchQuery = encodeURIComponent(`watch ${winner.title} ${winner.year || ''} UK streaming`);
+  const streamButtonsHtml = winnerStreams.length
+    ? winnerStreams.map(s => `<a class="primary-link" href="${s.link && /^https:\/\//.test(s.link) ? escapeHtml(s.link) : getServiceLaunchUrl(winner, s.name)}" target="_blank" rel="noopener">${escapeHtml(s.name)} ↗</a>`).join('')
+    : `<a class="primary-link" href="https://www.google.com/search?q=${searchQuery}" target="_blank" rel="noopener">Check Streaming Availability ↗</a>`;
+  const wikiUrl = winner.id && !String(winner.id).startsWith('local:')
+    ? `https://www.wikidata.org/wiki/${winner.id}`
+    : `https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(winner.title)}`;
+
+  const posterHtml = winner.poster && winner.poster.src
+    ? `<div class="poster-box" style="max-height:300px;margin:16px auto;"><img src="${escapeHtml(winner.poster.src)}" alt="${escapeHtml(winner.title)}"></div>`
+    : '';
+
+  const reveal = $('winnerRevealBox');
+  reveal.innerHTML = `
+    <div class="locked-badge">🏆 ROULETTE SURVIVOR</div>
+    <h3>${escapeHtml(winner.title)}</h3>
+    <div class="locked-meta">${winner.type === 'tv' ? 'TV Series' : 'Movie'} • ${winner.year || 'N/A'}</div>
+    ${getStreamingBadgeHtml(winner)}
+    ${posterHtml}
+    <p class="card-desc" style="max-width:520px;margin:12px auto;">${escapeHtml(winner.plot || winner.description || 'Chosen by the 6-title elimination roulette.')}</p>
+    <div class="locked-actions">
+      ${streamButtonsHtml}
+      <a class="quiet-button" href="${wikiUrl}" target="_blank" rel="noopener">More Info</a>
+      <button type="button" class="quiet-button" id="spinAgainSameBtn">Spin Again</button>
+      <button type="button" class="quiet-button" id="newRoundBtn">New Filters</button>
+    </div>
+  `;
+  reveal.classList.remove('hidden');
+
+  if (!winner.availabilityChecked) {
+    lookupStreaming(winner).then(found => {
+      if (!found || !reveal.querySelector('h3') || reveal.querySelector('h3').textContent !== winner.title) return;
+      const banner = reveal.querySelector('.stream-banner');
+      const first = reveal.querySelector('.locked-actions .primary-link');
+      if (banner) banner.outerHTML = winner.streaming.length ? getStreamingBadgeHtml(winner) : '<div class="stream-banner unknown"><span>No UK streaming options listed right now</span></div>';
+      if (first && winner.streaming.length) first.outerHTML = winner.streaming.slice(0, 4).map(s => `<a class="primary-link" href="${/^https:\/\//.test(s.link) ? escapeHtml(s.link) : getServiceLaunchUrl(winner, s.name)}" target="_blank" rel="noopener">${escapeHtml(s.name)} (${escapeHtml(s.how)}) ↗</a>`).join('');
+    });
+  }
+
+  $('spinAgainSameBtn')?.addEventListener('click', openRouletteStage);
+  $('newRoundBtn')?.addEventListener('click', () => {
+    state.wheelSlots = [];
+    switchStage('filterStage');
+  });
+}
+
+$('beginRouletteBtn').addEventListener('click', runEliminationRoulette);
+$('backToSwipeBtn').addEventListener('click', () => {
+  if (state.rouletteRunning) return;
+  switchStage('swipeStage');
+});
+
+// ---------- Watchlist + Already Watched Drawer ----------
+function toggleSave(t) {
+  saved = isSaved(t) ? saved.filter(x => keyOf(x) !== keyOf(t)) : [...saved, t];
+  try { localStorage.setItem('sdx-watchlist', JSON.stringify(saved)); } catch {}
+  updateBadges();
+}
+
+function formatWatchedDate(ts) {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  } catch {
+    return '';
+  }
+}
+
+function renderWatchlist() {
+  const body = $('watchlistBody');
+  const queueHtml = saved.length
+    ? saved.map((t, i) => `
+        <div class="saved-item">
+          <div>
+            <strong>${escapeHtml(t.title)}</strong>
+            <small>${t.type === 'tv' ? 'Series' : 'Film'} • ${t.year || ''}</small>
+          </div>
+          <div class="saved-actions">
+            <button type="button" class="veto-btn mini" data-del="${i}" title="Remove from queue">×</button>
+          </div>
+        </div>
+      `).join('')
+    : `<p class="empty-queue">Your queue is empty.</p>`;
+
+  const watchedHtml = watched.length
+    ? watched.map((t, i) => `
+        <div class="saved-item watched-item">
+          <div>
+            <strong>${escapeHtml(t.title)}</strong>
+            <small>${t.type === 'tv' ? 'Series' : 'Film'}${t.year ? ` • ${t.year}` : ''}${t.lockedAt ? ` · ${formatWatchedDate(t.lockedAt)}` : ''}</small>
+          </div>
+          <div class="saved-actions">
+            <button type="button" class="quiet-button mini-action" data-unwatch="${i}" title="Allow in future decks">Restore</button>
+          </div>
+        </div>
+      `).join('')
+    : `<p class="empty-queue">Nothing marked watched yet. Roulette winners are added here automatically.</p>`;
+
+  body.innerHTML = `
+    <div class="drawer-section">
+      <div class="drawer-section-label">Queue <span class="count-pill subtle">${saved.length}</span></div>
+      ${queueHtml}
+    </div>
+    <div class="drawer-section">
+      <div class="drawer-section-head">
+        <div class="drawer-section-label">Already Watched <span class="count-pill subtle">${watched.length}</span></div>
+        ${watched.length ? `<button type="button" class="text-btn" id="clearWatchedBtn">Clear all</button>` : ''}
+      </div>
+      <p class="drawer-hint">Winners stay out of future swipe decks. Restore one to let it appear again.</p>
+      ${watchedHtml}
+    </div>
+  `;
+
+  body.querySelectorAll('[data-del]').forEach(b => {
+    b.addEventListener('click', () => {
+      saved.splice(Number(b.dataset.del), 1);
+      try { localStorage.setItem('sdx-watchlist', JSON.stringify(saved)); } catch {}
+      updateBadges();
+      renderWatchlist();
+    });
+  });
+  body.querySelectorAll('[data-unwatch]').forEach(b => {
+    b.addEventListener('click', () => {
+      unmarkWatched(Number(b.dataset.unwatch));
+      updateMatchPreview();
+      renderWatchlist();
+    });
+  });
+  $('clearWatchedBtn')?.addEventListener('click', () => {
+    if (watched.length && confirm(`Clear all ${watched.length} watched titles? They can appear in decks again.`)) {
+      clearWatched();
+      updateMatchPreview();
+      renderWatchlist();
+    }
+  });
+}
+
+$('watchlistOpenBtn').addEventListener('click', () => {
+  renderWatchlist();
+  $('watchlistDrawer').showModal();
+});
+$('closeDrawerBtn').addEventListener('click', () => $('watchlistDrawer').close());
+
+// ---------- Init ----------
+(async function init() {
+  renderGenreChips('movieGenreGrid', MOVIE_GENRES, state.movie.genres, updateMatchPreview);
+  renderGenreChips('tvGenreGrid', TV_GENRES, state.tv.genres, updateMatchPreview);
+  renderGenreChips('movieStreamingGrid', STREAMING_FILTERS, state.movie.streaming, updateMatchPreview);
+  renderGenreChips('tvStreamingGrid', STREAMING_FILTERS, state.tv.streaming, updateMatchPreview);
+  try {
+    state.catalogue = await catalogueProvider.getAllTitles();
+    populateYearSelects();
+    updateMatchPreview();
+  } catch (err) {
+    $('matchPreviewText').innerHTML = `<span class="warn-text">Could not load catalogue: ${escapeHtml(err.message)}</span>`;
+  }
+})();
