@@ -165,6 +165,7 @@ button { cursor: pointer; font-family: inherit; }
   border: 1px solid var(--line);
 }
 .top-actions { display: flex; align-items: center; gap: 10px; }
+.time-saved-wrap { position: relative; }
 .streak-badge {
   display: flex;
   align-items: center;
@@ -176,8 +177,30 @@ button { cursor: pointer; font-family: inherit; }
   font-size: 12px;
   font-weight: 600;
   color: var(--gold);
+  font-family: inherit;
 }
 .streak-label { color: var(--muted); font-weight: 500; }
+.time-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(280px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 16px;
+  background: #141218;
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  box-shadow: var(--shadow-md);
+  z-index: 40;
+}
+.time-pop p { margin: 0 0 10px; }
+.time-pop a { color: var(--accent-hot); font-size: 12px; }
+.time-saved-line { margin: 14px 0 0; color: var(--muted); font-size: 13px; font-weight: 600; text-align: center; }
 .quiet-button {
   display: inline-flex;
   align-items: center;
@@ -1202,7 +1225,8 @@ h1 span {
   }
   .topbar { height: 60px; padding: 0 4vw; }
   .brand { font-size: 17px; }
-  .streak-label, .version-pill { display: none; }
+  .version-pill { display: none; }
+  .streak-badge { padding: 6px 8px; font-size: 11px; gap: 4px; }
   .swipe-stage-box, .card-stack { min-height: 470px; }
   .swipe-poster { height: 230px; }
   .roulette-node { width: 104px; padding: 7px 6px; }
