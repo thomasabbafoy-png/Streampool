@@ -1,4 +1,4 @@
-// Rumble Pool — single-device elimination. Nothing here runs until the button is used.
+// Rumble Pool. The match waits for its button. Sound clips are rendered up front so a tap can play them.
 (function () {
   const COUNT_SECONDS = 10;
   const PROTECT_MS = 3000;
@@ -113,138 +113,12 @@
     rumble.ejectTimer = null;
   }
 
-  const SOUND_KEY = 'sp-rumble-sound';
+  function unlockInGesture() { if (window.PoolSound) PoolSound.unlock(); }
+  function playTick(finalSecond) { if (window.PoolSound) PoolSound.play(finalSecond ? 'final' : 'tick'); }
+  function playEntrance(surprise) { if (window.PoolSound) PoolSound.play(surprise ? 'surprise' : 'entrance'); }
+  function playElimination() { if (window.PoolSound) PoolSound.play('elimination'); }
+  function playWinner() { if (window.PoolSound) PoolSound.play('winner'); }
 
-  function readSoundPref() {
-    try { return localStorage.getItem(SOUND_KEY) === 'on'; } catch { return false; }
-  }
-
-  function writeSoundPref(on) {
-    try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch {}
-  }
-
-  function applySoundButton() {
-    const btn = byId('rumbleSoundBtn');
-    if (!btn) return;
-    btn.setAttribute('aria-pressed', String(rumble.sound));
-    btn.textContent = rumble.sound ? 'Sound on' : 'Sound off';
-    btn.setAttribute('aria-label', rumble.sound ? 'Rumble Pool sound on' : 'Rumble Pool sound off');
-  }
-
-  function ensureAudio() {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return null;
-    if (rumble.audio && rumble.audio.state === 'closed') {
-      rumble.audio = null;
-      rumble.bus = null;
-    }
-    if (!rumble.audio) {
-      const ctx = new Ctx();
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -8;
-      comp.knee.value = 6;
-      comp.ratio.value = 12;
-      comp.attack.value = 0.002;
-      comp.release.value = 0.1;
-      comp.connect(ctx.destination);
-      rumble.audio = ctx;
-      rumble.bus = comp;
-    }
-    return rumble.audio;
-  }
-
-  // Must run inside a tap. Mobile browsers ignore resume() from a timer.
-  function unlockAudio() {
-    const ctx = ensureAudio();
-    if (ctx) ctx.resume();
-    return ctx;
-  }
-
-  function voice(type, freq, peak, attack, hold, when, glide) {
-    const ctx = rumble.audio;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(freq, 40), when);
-    if (glide) osc.frequency.exponentialRampToValueAtTime(Math.max(glide, 40), when + attack + hold);
-    gain.gain.setValueAtTime(0.0001, when);
-    gain.gain.exponentialRampToValueAtTime(peak, when + attack);
-    gain.gain.exponentialRampToValueAtTime(0.0001, when + attack + hold);
-    osc.connect(gain);
-    gain.connect(rumble.bus);
-    osc.start(when);
-    osc.stop(when + attack + hold + 0.03);
-  }
-
-  function noisePop(peak, length, when) {
-    const ctx = rumble.audio;
-    const samples = Math.max(1, Math.floor(ctx.sampleRate * length));
-    const buffer = ctx.createBuffer(1, samples, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < samples; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / samples, 1.6);
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = 1400;
-    filter.Q.value = 0.6;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(peak, when);
-    gain.gain.exponentialRampToValueAtTime(0.0001, when + length);
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(rumble.bus);
-    src.start(when);
-    src.stop(when + length + 0.02);
-  }
-
-  function playNow(make) {
-    if (!rumble.sound || !rumble.audio) return;
-    try { make(rumble.audio.currentTime + 0.01); } catch {}
-  }
-
-  function playConfirm() {
-    playNow(t => {
-      voice('sine', 660, 0.3, 0.01, 0.09, t);
-      voice('sine', 990, 0.28, 0.01, 0.12, t + 0.1);
-    });
-  }
-
-  function playTick(finalSecond) {
-    playNow(t => {
-      if (finalSecond) voice('square', 1310, 0.32, 0.005, 0.09, t);
-      else voice('square', 880, 0.26, 0.004, 0.045, t);
-    });
-  }
-
-  function playEntrance(surprise) {
-    playNow(t => {
-      if (surprise) {
-        [523, 659, 784, 1046].forEach((freq, i) => {
-          voice('square', freq, 0.24, 0.01, 0.16, t + i * 0.13);
-          voice('sine', freq / 2, 0.18, 0.01, 0.18, t + i * 0.13);
-        });
-        return;
-      }
-      voice('sawtooth', 146, 0.3, 0.01, 0.28, t, 98);
-      voice('square', 220, 0.22, 0.015, 0.22, t);
-    });
-  }
-
-  function playElimination() {
-    playNow(t => {
-      voice('sine', 150, 0.34, 0.005, 0.26, t, 48);
-      noisePop(0.28, 0.16, t + 0.02);
-    });
-  }
-
-  function playWinner() {
-    playNow(t => {
-      [262, 330, 392, 523].forEach((freq, i) => {
-        voice('triangle', freq, 0.28, 0.012, i === 3 ? 0.36 : 0.16, t + i * 0.12);
-      });
-    });
-  }
 
   function ironMan() {
     const end = rumble.finishedAt || Date.now();
@@ -337,7 +211,7 @@
       return;
     }
     entrant.ejecting = true;
-    unlockAudio();
+    unlockInGesture();
     playElimination();
     const card = document.querySelector(`[data-rumble-entry="${entry}"]`);
     const finish = () => {
@@ -367,7 +241,7 @@
     rumble.winner = entrant;
     rumble.phase = 'results';
     live(`Rumble Pool winner: ${entrant.title.title}. Entered at number ${entrant.entry}.`);
-    unlockAudio();
+    unlockInGesture();
     playWinner();
     render();
   }
@@ -496,7 +370,7 @@
         });
       });
       byId('rumbleStartBtn')?.addEventListener('click', () => {
-        unlockAudio();
+        unlockInGesture();
         startMatch();
       });
       return;
@@ -550,7 +424,7 @@
         live('Ring is full. Eliminate a film before the next entrant.');
         return;
       }
-      unlockAudio();
+      unlockInGesture();
       enterNext();
     });
     root.querySelectorAll('[data-rumble-entry]').forEach(btn => {
@@ -559,7 +433,7 @@
         if (rumble.phase === 'showdown') {
           const chosen = rumble.ring.find(item => item.entry === entry);
           if (chosen) {
-            unlockAudio();
+            unlockInGesture();
             crown(chosen);
           }
           return;
@@ -602,11 +476,6 @@
 
   function stop() {
     clearTimers();
-    if (rumble.audio) {
-      rumble.audio.close().catch(() => {});
-      rumble.audio = null;
-      rumble.bus = null;
-    }
   }
 
   function resume() {
@@ -625,20 +494,6 @@
     if (history.state && history.state.spStage === 'rumbleStage') history.back();
     else showStage('filterStage');
   });
-
-  byId('rumbleSoundBtn')?.addEventListener('click', () => {
-    rumble.sound = !rumble.sound;
-    writeSoundPref(rumble.sound);
-    applySoundButton();
-    if (rumble.sound) {
-      unlockAudio();
-      playConfirm();
-    }
-    live(rumble.sound ? 'Rumble Pool sound on.' : 'Rumble Pool sound off.');
-  });
-
-  rumble.sound = readSoundPref();
-  applySoundButton();
 
   window.RumblePool = { open, stop, resume };
 })();

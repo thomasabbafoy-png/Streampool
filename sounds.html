@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08090d">
+  <title>Stream Pool — Sound demo</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .sound-demo { max-width: 720px; margin: 0 auto; padding: 28px 5vw 64px; }
+    .sound-demo h1 { font-size: clamp(32px, 8vw, 48px); margin: 8px 0 8px; }
+    .sound-demo .lead { color: var(--muted); margin: 0 0 22px; }
+    .pack {
+      background: rgba(20, 23, 34, 0.78);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 16px;
+      margin: 0 0 16px;
+    }
+    .pack h2 { font-size: 22px; margin: 0 0 4px; }
+    .pack p { color: var(--muted); margin: 0 0 12px; font-size: 14px; }
+    .cue-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .cue, .sequence {
+      min-height: 48px;
+      border: 0;
+      border-radius: 14px;
+      background: linear-gradient(160deg, #c42840 0%, #8b1a2b 100%);
+      color: #f5f6fa;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 700;
+      font-size: 14px;
+      box-shadow: 0 10px 28px rgba(196, 40, 64, 0.34);
+    }
+    .sequence { width: 100%; margin-top: 10px; }
+    .cue:focus-visible, .sequence:focus-visible { outline: 2px solid #ff7a86; outline-offset: 3px; }
+    .sound-toast {
+      position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+      background: #c42840; color: #f5f6fa; border-radius: 999px;
+      padding: 10px 16px; font-weight: 700; z-index: 80;
+    }
+  </style>
+</head>
+<body>
+  <main class="sound-demo">
+    <p class="eyebrow">STREAM POOL</p>
+    <h1>Sound <span>demo</span></h1>
+    <p class="lead">Tap a cue. Nothing here is linked from the app.</p>
+    <div id="packs"></div>
+  </main>
+  <script src="sounds.js"></script>
+</body>
+</html>
