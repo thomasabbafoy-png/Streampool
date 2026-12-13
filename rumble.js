@@ -1,4 +1,4 @@
-// Rumble Pool — single-device elimination. Nothing here runs until the button is used.
+// Rumble Pool. The match waits for its button. Sound clips are rendered up front so a tap can play them.
 (function () {
   const COUNT_SECONDS = 10;
   const PROTECT_MS = 3000;
@@ -114,6 +114,7 @@
   }
 
   const SOUND_KEY = 'sp-rumble-sound';
+  const soundBank = { urls: {}, templates: {}, toastShown: false, ctx: null, bus: null };
 
   function readSoundPref() {
     try { return localStorage.getItem(SOUND_KEY) === 'on'; } catch { return false; }
@@ -131,120 +132,257 @@
     btn.setAttribute('aria-label', rumble.sound ? 'Rumble Pool sound on' : 'Rumble Pool sound off');
   }
 
+  function showSoundToast() {
+    if (soundBank.toastShown) return;
+    soundBank.toastShown = true;
+    const toast = document.createElement('div');
+    toast.className = 'rumble-toast';
+    toast.setAttribute('role', 'status');
+    toast.textContent = 'Tap again to enable sound';
+    document.body.appendChild(toast);
+    setTimeout(() => { if (toast.isConnected) toast.remove(); }, 3200);
+  }
+
   function ensureAudio() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
-    if (rumble.audio && rumble.audio.state === 'closed') {
-      rumble.audio = null;
-      rumble.bus = null;
+    if (soundBank.ctx && soundBank.ctx.state === 'closed') {
+      soundBank.ctx = null;
+      soundBank.bus = null;
     }
-    if (!rumble.audio) {
+    if (!soundBank.ctx) {
       const ctx = new Ctx();
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -8;
-      comp.knee.value = 6;
-      comp.ratio.value = 12;
+      comp.knee.value = 4;
+      comp.ratio.value = 8;
       comp.attack.value = 0.002;
-      comp.release.value = 0.1;
-      comp.connect(ctx.destination);
-      rumble.audio = ctx;
-      rumble.bus = comp;
+      comp.release.value = 0.08;
+      const makeup = ctx.createGain();
+      makeup.gain.value = 1.15;
+      comp.connect(makeup);
+      makeup.connect(ctx.destination);
+      soundBank.ctx = ctx;
+      soundBank.bus = comp;
     }
-    return rumble.audio;
+    rumble.audio = soundBank.ctx;
+    return soundBank.ctx;
   }
 
-  // Must run inside a tap. Mobile browsers ignore resume() from a timer.
-  function unlockAudio() {
-    const ctx = ensureAudio();
-    if (ctx) ctx.resume();
-    return ctx;
-  }
-
-  function voice(type, freq, peak, attack, hold, when, glide) {
-    const ctx = rumble.audio;
+  function tone(ctx, dest, type, freq, peak, attack, hold, when, glide) {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
+    const start = Math.max(when, 0);
     osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(freq, 40), when);
-    if (glide) osc.frequency.exponentialRampToValueAtTime(Math.max(glide, 40), when + attack + hold);
-    gain.gain.setValueAtTime(0.0001, when);
-    gain.gain.exponentialRampToValueAtTime(peak, when + attack);
-    gain.gain.exponentialRampToValueAtTime(0.0001, when + attack + hold);
+    osc.frequency.setValueAtTime(Math.max(freq, 40), start);
+    if (glide) osc.frequency.exponentialRampToValueAtTime(Math.max(glide, 40), start + attack + hold);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(Math.max(peak, 0.001), start + Math.max(attack, 0.001));
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + attack + hold);
     osc.connect(gain);
-    gain.connect(rumble.bus);
-    osc.start(when);
-    osc.stop(when + attack + hold + 0.03);
+    gain.connect(dest);
+    osc.start(start);
+    osc.stop(start + attack + hold + 0.04);
   }
 
-  function noisePop(peak, length, when) {
-    const ctx = rumble.audio;
+  function noisePop(ctx, dest, peak, length, when) {
     const samples = Math.max(1, Math.floor(ctx.sampleRate * length));
     const buffer = ctx.createBuffer(1, samples, ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < samples; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / samples, 1.6);
+    for (let i = 0; i < samples; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / samples, 1.4);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 1400;
-    filter.Q.value = 0.6;
+    filter.frequency.value = 1600;
+    filter.Q.value = 0.55;
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(peak, when);
-    gain.gain.exponentialRampToValueAtTime(0.0001, when + length);
+    const start = Math.max(when, 0);
+    gain.gain.setValueAtTime(peak, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(rumble.bus);
-    src.start(when);
-    src.stop(when + length + 0.02);
+    gain.connect(dest);
+    src.start(start);
+    src.stop(start + length + 0.02);
   }
 
-  function playNow(make) {
-    if (!rumble.sound || !rumble.audio) return;
-    try { make(rumble.audio.currentTime + 0.01); } catch {}
-  }
-
-  function playConfirm() {
-    playNow(t => {
-      voice('sine', 660, 0.3, 0.01, 0.09, t);
-      voice('sine', 990, 0.28, 0.01, 0.12, t + 0.1);
-    });
-  }
-
-  function playTick(finalSecond) {
-    playNow(t => {
-      if (finalSecond) voice('square', 1310, 0.32, 0.005, 0.09, t);
-      else voice('square', 880, 0.26, 0.004, 0.045, t);
-    });
-  }
-
-  function playEntrance(surprise) {
-    playNow(t => {
-      if (surprise) {
-        [523, 659, 784, 1046].forEach((freq, i) => {
-          voice('square', freq, 0.24, 0.01, 0.16, t + i * 0.13);
-          voice('sine', freq / 2, 0.18, 0.01, 0.18, t + i * 0.13);
-        });
-        return;
-      }
-      voice('sawtooth', 146, 0.3, 0.01, 0.28, t, 98);
-      voice('square', 220, 0.22, 0.015, 0.22, t);
-    });
-  }
-
-  function playElimination() {
-    playNow(t => {
-      voice('sine', 150, 0.34, 0.005, 0.26, t, 48);
-      noisePop(0.28, 0.16, t + 0.02);
-    });
-  }
-
-  function playWinner() {
-    playNow(t => {
-      [262, 330, 392, 523].forEach((freq, i) => {
-        voice('triangle', freq, 0.28, 0.012, i === 3 ? 0.36 : 0.16, t + i * 0.12);
+  function paintEffect(ctx, dest, name, when) {
+    const t = when;
+    if (name === 'confirm') {
+      tone(ctx, dest, 'sine', 660, 0.62, 0.008, 0.11, t);
+      tone(ctx, dest, 'sine', 990, 0.58, 0.008, 0.16, t + 0.12);
+    } else if (name === 'tick') {
+      tone(ctx, dest, 'square', 880, 0.5, 0.003, 0.05, t);
+    } else if (name === 'tickFinal') {
+      tone(ctx, dest, 'square', 1320, 0.62, 0.003, 0.11, t);
+    } else if (name === 'entrance') {
+      tone(ctx, dest, 'sawtooth', 146, 0.55, 0.008, 0.3, t, 96);
+      tone(ctx, dest, 'square', 220, 0.42, 0.01, 0.24, t);
+    } else if (name === 'surprise') {
+      [523, 659, 784, 1046].forEach((freq, i) => {
+        tone(ctx, dest, 'square', freq, 0.48, 0.008, 0.16, t + i * 0.13);
+        tone(ctx, dest, 'sine', freq / 2, 0.36, 0.008, 0.18, t + i * 0.13);
       });
-    });
+    } else if (name === 'elimination') {
+      tone(ctx, dest, 'sine', 150, 0.62, 0.004, 0.28, t, 46);
+      noisePop(ctx, dest, 0.5, 0.18, t + 0.02);
+    } else if (name === 'winner') {
+      [262, 330, 392, 523].forEach((freq, i) => {
+        tone(ctx, dest, 'triangle', freq, 0.55, 0.01, i === 3 ? 0.38 : 0.16, t + i * 0.12);
+      });
+    }
   }
+
+  function encodeWav(audioBuffer) {
+    const samples = audioBuffer.getChannelData(0);
+    const rate = audioBuffer.sampleRate;
+    const dataBytes = samples.length * 2;
+    const out = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(out);
+    const write = (offset, text) => { for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i)); };
+    write(0, 'RIFF');
+    view.setUint32(4, 36 + dataBytes, true);
+    write(8, 'WAVE');
+    write(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true);
+    view.setUint32(28, rate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    write(36, 'data');
+    view.setUint32(40, dataBytes, true);
+    let offset = 44;
+    for (let i = 0; i < samples.length; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      offset += 2;
+    }
+    return new Blob([out], { type: 'audio/wav' });
+  }
+
+  function silentWavBlob() {
+    const rate = 44100;
+    const length = 2205;
+    const dataBytes = length * 2;
+    const out = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(out);
+    const write = (offset, text) => { for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i)); };
+    write(0, 'RIFF');
+    view.setUint32(4, 36 + dataBytes, true);
+    write(8, 'WAVE');
+    write(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true);
+    view.setUint32(28, rate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    write(36, 'data');
+    view.setUint32(40, dataBytes, true);
+    return new Blob([out], { type: 'audio/wav' });
+  }
+
+  function adoptClip(name, blob) {
+    soundBank.blobs = soundBank.blobs || {};
+    soundBank.blobs[name] = blob;
+    const url = URL.createObjectURL(blob);
+    soundBank.urls[name] = url;
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audio.src = url;
+    soundBank.templates[name] = audio;
+  }
+
+  function renderClip(name, seconds) {
+    const rate = 44100;
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Offline) return Promise.resolve();
+    const ctx = new Offline(1, Math.ceil(rate * seconds), rate);
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -6;
+    comp.knee.value = 3;
+    comp.ratio.value = 10;
+    comp.attack.value = 0.002;
+    comp.release.value = 0.06;
+    const makeup = ctx.createGain();
+    makeup.gain.value = 1.25;
+    comp.connect(makeup);
+    makeup.connect(ctx.destination);
+    paintEffect(ctx, comp, name, 0.02);
+    return ctx.startRendering().then(buffer => adoptClip(name, encodeWav(buffer))).catch(() => {});
+  }
+
+  function primeSounds() {
+    try { adoptClip('silent', silentWavBlob()); } catch {}
+    const jobs = [
+      ['confirm', 0.42],
+      ['tick', 0.16],
+      ['tickFinal', 0.22],
+      ['entrance', 0.48],
+      ['surprise', 0.78],
+      ['elimination', 0.42],
+      ['winner', 0.9]
+    ];
+    soundBank.ready = Promise.all(jobs.map(([name, seconds]) => renderClip(name, seconds))).catch(() => {});
+  }
+
+  function playClip(name) {
+    const template = soundBank.templates[name];
+    if (!template || !template.src) return false;
+    try {
+      const el = new Audio(template.src);
+      el.volume = 1;
+      const pending = el.play();
+      if (pending && typeof pending.catch === 'function') pending.catch(() => { playWeb(name); });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function playWeb(name) {
+    const ctx = ensureAudio();
+    if (!ctx) { showSoundToast(); return; }
+    const go = () => {
+      if (ctx.state !== 'running') { showSoundToast(); return; }
+      try { paintEffect(ctx, soundBank.bus, name, ctx.currentTime + 0.02); } catch { showSoundToast(); }
+    };
+    if (ctx.state === 'running') go();
+    else ctx.resume().then(go).catch(() => showSoundToast());
+  }
+
+  function playEffect(name) {
+    if (!rumble.sound) return;
+    if (!playClip(name)) playWeb(name);
+  }
+
+  // play() is called inside the tap. Notes wait until resume() resolves.
+  function unlockInGesture() {
+    const ctx = ensureAudio();
+    if (ctx && ctx.state !== 'running') ctx.resume().catch(() => showSoundToast());
+    const silent = soundBank.templates.silent;
+    if (!silent) { showSoundToast(); return; }
+    try {
+      const el = new Audio(silent.src);
+      el.volume = 0;
+      const pending = el.play();
+      const pause = () => { el.pause(); try { el.currentTime = 0; } catch {} };
+      if (pending && typeof pending.then === 'function') pending.then(pause).catch(() => showSoundToast());
+      else pause();
+    } catch {
+      showSoundToast();
+    }
+  }
+
+  function playConfirm() { playEffect('confirm'); }
+  function playTick(finalSecond) { playEffect(finalSecond ? 'tickFinal' : 'tick'); }
+  function playEntrance(surprise) { playEffect(surprise ? 'surprise' : 'entrance'); }
+  function playElimination() { playEffect('elimination'); }
+  function playWinner() { playEffect('winner'); }
 
   function ironMan() {
     const end = rumble.finishedAt || Date.now();
@@ -337,7 +475,7 @@
       return;
     }
     entrant.ejecting = true;
-    unlockAudio();
+    unlockInGesture();
     playElimination();
     const card = document.querySelector(`[data-rumble-entry="${entry}"]`);
     const finish = () => {
@@ -367,7 +505,7 @@
     rumble.winner = entrant;
     rumble.phase = 'results';
     live(`Rumble Pool winner: ${entrant.title.title}. Entered at number ${entrant.entry}.`);
-    unlockAudio();
+    unlockInGesture();
     playWinner();
     render();
   }
@@ -496,7 +634,7 @@
         });
       });
       byId('rumbleStartBtn')?.addEventListener('click', () => {
-        unlockAudio();
+        unlockInGesture();
         startMatch();
       });
       return;
@@ -550,7 +688,7 @@
         live('Ring is full. Eliminate a film before the next entrant.');
         return;
       }
-      unlockAudio();
+      unlockInGesture();
       enterNext();
     });
     root.querySelectorAll('[data-rumble-entry]').forEach(btn => {
@@ -559,7 +697,7 @@
         if (rumble.phase === 'showdown') {
           const chosen = rumble.ring.find(item => item.entry === entry);
           if (chosen) {
-            unlockAudio();
+            unlockInGesture();
             crown(chosen);
           }
           return;
@@ -602,11 +740,6 @@
 
   function stop() {
     clearTimers();
-    if (rumble.audio) {
-      rumble.audio.close().catch(() => {});
-      rumble.audio = null;
-      rumble.bus = null;
-    }
   }
 
   function resume() {
@@ -626,19 +759,31 @@
     else showStage('filterStage');
   });
 
-  byId('rumbleSoundBtn')?.addEventListener('click', () => {
-    rumble.sound = !rumble.sound;
-    writeSoundPref(rumble.sound);
+  function enableSound() {
+    rumble.sound = true;
+    writeSoundPref(true);
     applySoundButton();
+    unlockInGesture();
+    playConfirm();
+    live('Rumble Pool sound on.');
+  }
+
+  byId('rumbleSoundBtn')?.addEventListener('click', () => {
     if (rumble.sound) {
-      unlockAudio();
-      playConfirm();
+      rumble.sound = false;
+      writeSoundPref(false);
+      applySoundButton();
+      live('Rumble Pool sound off.');
+      return;
     }
-    live(rumble.sound ? 'Rumble Pool sound on.' : 'Rumble Pool sound off.');
+    enableSound();
   });
+
+  byId('rumbleSoundTestBtn')?.addEventListener('click', enableSound);
 
   rumble.sound = readSoundPref();
   applySoundButton();
+  primeSounds();
 
   window.RumblePool = { open, stop, resume };
 })();

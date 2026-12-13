@@ -1728,6 +1728,22 @@ h1 span {
   outline-offset: 3px;
 }
 .rumble-sound[aria-pressed="true"] { border-color: #c42840; color: #ff7a86; }
+.rumble-sound-test { min-height: 44px; }
+.rumble-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 80;
+  max-width: calc(100vw - 32px);
+  background: #c42840;
+  color: #f5f6fa;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 10px 28px rgba(196, 40, 64, 0.34);
+}
 .is-entering { animation: rumbleIn 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes rumbleIn {
   from { transform: translateX(42%) scale(0.94); opacity: 0.2; }
