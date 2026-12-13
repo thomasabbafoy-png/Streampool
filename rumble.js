@@ -142,27 +142,54 @@
     if (rumble.ring.length === 1) crown(rumble.ring[0]);
   }
 
-  function enterNext() {
-    if (rumble.phase !== 'match' || !waiting() || rumble.ring.length >= RING_MAX) return;
-    const entrant = rumble.entrants[rumble.cursor++];
+  function placeEntrant(entrant) {
     entrant.enteredAt = Date.now();
     rumble.ring.push(entrant);
+    return entrant;
+  }
+
+  function flashEntrance(entrants) {
     rumble.announcedFull = false;
-    rumble.banner = entrant.surprise ? 'SURPRISE ENTRANT' : `#${entrant.entry} entering`;
-    live(entrant.surprise
-      ? `Surprise entrant. Number ${entrant.entry}, ${entrant.title.title}.`
-      : `Number ${entrant.entry} entering. ${entrant.title.title}.`);
-    playEntrance(entrant.surprise);
     rumble.remain = COUNT_SECONDS;
     render();
-    const card = document.querySelector(`[data-rumble-entry="${entrant.entry}"]`);
-    if (card && !reduced) card.classList.add('is-entering');
+    entrants.forEach(entrant => {
+      const card = document.querySelector(`[data-rumble-entry="${entrant.entry}"]`);
+      if (card && !reduced) card.classList.add('is-entering');
+    });
     const stage = byId('rumbleStage');
     if (stage && !reduced) {
       stage.classList.add('is-shaking');
       setTimeout(() => stage.classList.remove('is-shaking'), 480);
     }
     maybeShowdown();
+  }
+
+  function enterOpening() {
+    if (rumble.phase !== 'match') return;
+    const opened = [];
+    while (opened.length < 2 && waiting() && rumble.ring.length < RING_MAX) {
+      opened.push(placeEntrant(rumble.entrants[rumble.cursor++]));
+    }
+    if (!opened.length) return;
+    const label = opened.map(entrant => `#${entrant.entry}`).join(' and ');
+    const surprise = opened.find(entrant => entrant.surprise);
+    rumble.banner = `${label} entering`;
+    live(surprise
+      ? `${label} entering together. Surprise entrant, ${surprise.title.title}.`
+      : `${label} entering together. ${opened.map(entrant => entrant.title.title).join(' and ')}.`);
+    playEntrance(!!surprise);
+    flashEntrance(opened);
+  }
+
+  function enterNext() {
+    if (rumble.phase !== 'match' || !waiting() || rumble.ring.length >= RING_MAX) return;
+    const entrant = placeEntrant(rumble.entrants[rumble.cursor++]);
+    rumble.banner = entrant.surprise ? 'SURPRISE ENTRANT' : `#${entrant.entry} entering`;
+    live(entrant.surprise
+      ? `Surprise entrant. Number ${entrant.entry}, ${entrant.title.title}.`
+      : `Number ${entrant.entry} entering. ${entrant.title.title}.`);
+    playEntrance(entrant.surprise);
+    flashEntrance([entrant]);
   }
 
   function syncProtection() {
@@ -357,7 +384,7 @@
         <div class="rumble-setup">
           <p class="eyebrow">OPTIONAL</p>
           <h1 id="rumbleTitle">Rumble Pool</h1>
-          <p class="rumble-lead">10, 20 or 30 films. Four in the ring. Last one wins.</p>
+          <p class="rumble-lead">Opens with two. Four in the ring. Last one wins.</p>
           <div class="rumble-sizes" role="group" aria-label="Number of entrants">
             ${[10, 20, 30].map(n => `<button type="button" class="opt-pill rumble-size ${rumble.size === n ? 'active' : ''}" data-rumble-size="${n}" ${available < n ? 'disabled' : ''}>${n}</button>`).join('')}
           </div>
@@ -464,7 +491,7 @@
     rumble.phase = 'match';
     rumble.banner = 'Rumble Pool';
     render();
-    enterNext();
+    enterOpening();
     startClock();
   }
 
