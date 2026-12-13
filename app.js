@@ -904,7 +904,13 @@ $('goToRouletteBtn').addEventListener('click', openRouletteStage);
 // ---------- Stage 3: 6-Contender Elimination Roulette ----------
 function openRouletteStage() {
   if (state.wheelSlots.length < 2) return;
-  state.rouletteContestants = state.wheelSlots.map(t => ({ title: t, eliminated: false }));
+  // Shuffle so seat numbers (#1–#6) are not tied to swipe order
+  const shuffled = state.wheelSlots.slice();
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  state.rouletteContestants = shuffled.map(t => ({ title: t, eliminated: false }));
   state.rouletteRunning = false;
   state.rouletteWinner = null;
 
@@ -969,24 +975,8 @@ async function runEliminationRoulette() {
     beginBtn.innerHTML = `<span>SPINNING</span><small>${aliveIndices.length} left</small>`;
     $('eliminationTicker').innerHTML = `Spinning among <strong>${aliveIndices.length}</strong> contenders…`;
 
-    // Prefer eliminating lower-rated titles (user_rating or TMDB vote).
-    // Higher-rated titles are harder to knock out.
-    function elimWeight(idx) {
-      const t = state.rouletteContestants[idx].title;
-      let score = 3;
-      if (t.user_rating != null) score = t.user_rating;
-      else if (t.vote_average != null) score = t.vote_average / 2;
-      // Inverse: low score → higher chance of being the victim
-      return 1 / Math.max(score, 0.5);
-    }
-    const weights = aliveIndices.map(elimWeight);
-    const totalW = weights.reduce((a, b) => a + b, 0);
-    let r = Math.random() * totalW;
-    let victimIdx = aliveIndices[aliveIndices.length - 1];
-    for (let i = 0; i < aliveIndices.length; i++) {
-      r -= weights[i];
-      if (r <= 0) { victimIdx = aliveIndices[i]; break; }
-    }
+    // Fully random: every remaining contender has equal chance of elimination.
+    const victimIdx = aliveIndices[Math.floor(Math.random() * aliveIndices.length)];
 
     const hops = 10 + Math.floor(Math.random() * 6);
     let cursor = Math.floor(Math.random() * aliveIndices.length);
