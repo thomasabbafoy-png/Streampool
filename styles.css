@@ -1594,3 +1594,145 @@ h1 span {
   .roulette-node { width: 64px; height: 86px; padding: 0; }
   .app-shell { padding-top: 22px; }
 }
+
+/* Rumble Pool */
+.filter-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+.filter-actions .start-deck-btn {
+  width: auto;
+  flex: 0 0 auto;
+  min-width: 140px;
+  max-width: none;
+}
+.rumble-launch {
+  min-height: 48px;
+  padding: 12px 16px;
+  white-space: nowrap;
+}
+.rumble-setup, .rumble-results, .rumble-match { max-width: 760px; margin: 0 auto; }
+.rumble-setup h1, .rumble-match h1, .rumble-results h1 {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: clamp(32px, 6vw, 52px);
+  line-height: 1.05;
+  margin: 0 0 8px;
+}
+.rumble-lead { color: var(--muted); margin: 0 0 16px; }
+.rumble-sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 12px; }
+.rumble-size:disabled { opacity: 0.38; cursor: not-allowed; }
+.rumble-note { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+.rumble-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.rumble-banner {
+  margin: 0;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #f5f6fa;
+  background: linear-gradient(160deg, #c42840 0%, #8b1a2b 100%);
+  padding: 8px 14px;
+  border-radius: 999px;
+}
+.rumble-banner.is-surprise { box-shadow: 0 0 0 2px #ff7a86; }
+.rumble-count { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
+.rumble-count span {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 42px;
+  font-weight: 800;
+  color: #ff7a86;
+  min-width: 72px;
+}
+.rumble-ring { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rumble-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 220, 210, 0.16);
+  background: #10131a;
+  color: inherit;
+  text-align: left;
+}
+.rumble-card .poster-frame { aspect-ratio: 2 / 3; border-radius: 12px; }
+.rumble-card .slot-fallback {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  background: #1a1216;
+  color: #ff7a86;
+  font-size: 32px;
+  font-weight: 800;
+}
+.rumble-card.is-protected { box-shadow: inset 0 0 0 2px #ff7a86; }
+.rumble-card.is-surprise { box-shadow: inset 0 0 0 2px #c42840; }
+.rumble-num, .rumble-flag {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  font-weight: 800;
+  border-radius: 99px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.rumble-num { left: 14px; background: #c42840; color: #f5f6fa; }
+.rumble-flag {
+  right: 14px;
+  background: #08090d;
+  color: #ff7a86;
+  border: 1px solid #c42840;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.rumble-name { font-weight: 700; font-size: 13px; line-height: 1.3; }
+.rumble-log { margin-top: 18px; }
+.rumble-log h2 { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+.rumble-log ol { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; max-height: 132px; overflow: auto; }
+.rumble-results { text-align: center; }
+.rumble-results h2 { margin: 8px 0; }
+.rumble-stat { margin: 4px 0; font-weight: 700; }
+.rumble-results .svc-row { justify-content: center; margin: 10px 0; }
+.rumble-results .locked-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.rumble-iron { color: var(--muted); font-size: 13px; }
+.rumble-card:focus-visible, .rumble-launch:focus-visible {
+  outline: 2px solid var(--accent-hot);
+  outline-offset: 3px;
+}
+.rumble-sound[aria-pressed="true"] { border-color: #c42840; color: #ff7a86; }
+.is-entering { animation: rumbleIn 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes rumbleIn {
+  from { transform: translateX(42%) scale(0.94); opacity: 0.2; }
+  to { transform: none; opacity: 1; }
+}
+.is-ejecting { animation: rumbleOut 0.42s ease forwards; pointer-events: none; }
+@keyframes rumbleOut {
+  to { transform: translateY(-130%) rotate(14deg); opacity: 0; }
+}
+.stage-rumble.is-shaking { animation: rumbleShake 0.45s linear; }
+@keyframes rumbleShake {
+  0%, 100% { transform: none; }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+}
+.rumble-card.is-entering::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background: rgba(196, 40, 64, 0.38);
+  animation: rumbleFlash 0.35s ease forwards;
+  pointer-events: none;
+}
+@keyframes rumbleFlash { to { opacity: 0; } }
+@media (min-width: 800px) {
+  .rumble-ring { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-entering, .is-ejecting, .stage-rumble.is-shaking, .rumble-card.is-entering::after { animation: none !important; }
+}

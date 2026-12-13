@@ -205,10 +205,13 @@
       <!-- SHARED EXTRA GUARDRAIL + START BUTTON -->
       <div class="filter-footer-bar">
         <div class="match-preview" id="matchPreviewText">Scanning catalogue…</div>
-        <button type="button" class="deal-button start-deck-btn" id="startSwipeBtn">
-          <span class="deal-text">Swipe</span>
-          <span class="deal-icon">→</span>
-        </button>
+        <div class="filter-actions">
+          <button type="button" class="deal-button start-deck-btn" id="startSwipeBtn">
+            <span class="deal-text">Swipe</span>
+            <span class="deal-icon">→</span>
+          </button>
+          <button type="button" class="quiet-button rumble-launch" id="rumbleOpenBtn">Rumble Pool</button>
+        </div>
       </div>
     </section>
 
@@ -303,6 +306,16 @@
         <div class="winner-reveal hidden" id="winnerRevealBox"></div>
       </div>
     </section>
+    <section class="stage stage-rumble hidden" id="rumbleStage" aria-labelledby="rumbleTitle">
+      <div class="showdown-bar">
+        <button type="button" class="back-btn" id="rumbleBackBtn">← Filters</button>
+        <div class="showdown-status">
+          <button type="button" class="quiet-button rumble-sound" id="rumbleSoundBtn" aria-pressed="false" aria-label="Rumble Pool sound off">Sound off</button>
+        </div>
+      </div>
+      <div id="rumbleRoot"></div>
+      <div id="rumbleLive" class="sr-only" aria-live="assertive"></div>
+    </section>
   </main>
 
   <!-- Saved + Already Watched Drawer -->
@@ -329,5 +342,6 @@
   <script src="wikidata.js"></script>
   <script src="local.js"></script>
   <script src="app.js"></script>
+  <script src="rumble.js"></script>
 </body>
 </html>
