@@ -185,6 +185,8 @@ button { cursor: pointer; font-family: inherit; }
   top: calc(100% + 8px);
   right: 0;
   width: min(280px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
   padding: 14px;
   border-radius: 16px;
   background: #141218;
@@ -198,7 +200,7 @@ button { cursor: pointer; font-family: inherit; }
 }
 .time-pop p { margin: 0 0 10px; }
 .time-pop a { color: var(--accent-hot); font-size: 12px; }
-.time-saved-line { margin: 8px 0 0; color: var(--muted); font-size: 13px; font-weight: 600; }
+.time-saved-line { margin: 14px 0 0; color: var(--muted); font-size: 13px; font-weight: 600; text-align: center; }
 .quiet-button {
   display: inline-flex;
   align-items: center;

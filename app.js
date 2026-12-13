@@ -129,13 +129,36 @@ function closeTimePop() {
   btn?.setAttribute('aria-expanded', 'false');
 }
 
+// Keep the explainer fully inside the viewport: centred on narrow screens,
+// anchored under the badge on wider screens, always clamped with 12px margins.
+function placeTimePop() {
+  const pop = $('timeSavedPop');
+  const btn = $('streakBadge');
+  const wrap = pop?.parentElement;
+  if (!pop || !btn || !wrap || pop.hidden) return;
+  const margin = 12;
+  const vw = document.documentElement.clientWidth;
+  const width = Math.min(280, vw - margin * 2);
+  pop.style.width = `${width}px`;
+  pop.style.right = 'auto';
+  const wrapRect = wrap.getBoundingClientRect();
+  const btnRect = btn.getBoundingClientRect();
+  let left = vw <= 720 ? (vw - width) / 2 : btnRect.right - width;
+  left = Math.max(margin, Math.min(left, vw - margin - width));
+  pop.style.left = `${Math.round(left - wrapRect.left)}px`;
+}
+
 $('streakBadge')?.addEventListener('click', () => {
   const pop = $('timeSavedPop');
   const open = pop.hidden;
   pop.hidden = !open;
   $('streakBadge').setAttribute('aria-expanded', String(open));
-  if (open) $('timeSavedCopy').textContent = timeSavedCopy();
+  if (open) {
+    $('timeSavedCopy').textContent = timeSavedCopy();
+    placeTimePop();
+  }
 });
+window.addEventListener('resize', placeTimePop);
 document.addEventListener('pointerdown', event => {
   if ($('timeSavedPop')?.hidden) return;
   if (event.target.closest('#streakBadge') || event.target.closest('#timeSavedPop')) return;
@@ -1290,8 +1313,8 @@ function crownRouletteWinner(winner) {
     ${posterHtml}
     <h2>${escapeHtml(winner.title)}</h2>
     <div class="locked-meta">${winner.year || ''}</div>
-    <p class="time-saved-line">${escapeHtml(savedLine(savedSec))}</p>
     ${getStreamingBadgeHtml(winner)}
+    <p class="time-saved-line">${escapeHtml(savedLine(savedSec))}</p>
     <div class="locked-actions">
       <a class="quiet-button" href="${imdbSearch}" id="moreInfoLink" target="_blank" rel="noopener">More info</a>
       <button type="button" class="quiet-button" id="saveWinnerBtn">${isSaved(winner) ? 'Saved' : 'Save'}</button>
