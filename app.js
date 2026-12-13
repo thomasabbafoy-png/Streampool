@@ -104,6 +104,8 @@ const STREAMING_FILTERS = [
   { id: 'prime', label: 'Prime Video', match: /amazon prime|prime video/i },
   { id: 'disney', label: 'Disney+', match: /disney\+|disney plus/i },
   { id: 'apple', label: 'Apple TV+', match: /apple tv/i },
+  { id: 'max', label: 'Max / HBO', match: /\bmax\b|hbo/i },
+  { id: 'hulu', label: 'Hulu', match: /hulu/i },
   { id: 'iplayer', label: 'BBC iPlayer', match: /bbc iplayer|bbc one|bbc two|bbc three|bbc four|\bbbc\b/i },
   { id: 'itvx', label: 'ITVX', match: /itvx|\bitv\b/i },
   { id: 'c4', label: 'Channel 4', match: /channel 4|all 4/i },
@@ -161,15 +163,24 @@ function matchesStreaming(t, f) {
   return !(f.confirmedStreamOnly && !names.length);
 }
 
-// streaming.json is rebuilt by the refresh job, so filtering costs visitors no API calls.
+// Streaming availability comes from TMDB watch providers embedded in the catalogue.
+// streaming.json is only used as a fallback for titles that have no providers yet.
 async function applyStreamingFile(titles) {
   let saved = {};
   try { const r = await fetch('streaming.json', { cache: 'no-cache' }); if (r.ok) saved = (await r.json()).titles || {}; } catch {}
   for (const t of titles) {
+    // Prefer TMDB data already on the title
+    if (t.availabilityChecked && Array.isArray(t.streaming)) continue;
     const hit = saved[[t.type, t.year, t.title].join('|')];
-    if (hit && hit.services) { t.streaming = hit.services; t.availabilityChecked = true; }
+    if (hit && hit.services) {
+      t.streaming = hit.services;
+      t.availabilityChecked = true;
+    } else if (!t.availabilityChecked) {
+      t.streaming = t.streaming || [];
+      t.availabilityChecked = true;
+    }
   }
-  // Any other service in the saved data gets its own chip, so new ones need no code change.
+  // Any other service in the data gets its own chip, so new ones need no code change.
   for (const name of new Set(titles.flatMap(includedNames))) {
     if (!STREAMING_FILTERS.some(sf => sf.match && sf.match.test(name))) {
       STREAMING_FILTERS.push({ id: 'svc-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: name,
