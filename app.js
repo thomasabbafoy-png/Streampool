@@ -168,19 +168,6 @@ async function lookupStreaming(t) {
 
 const includedNames = t => getStreamingList(t).filter(s => !s.how || s.how === 'subscription' || s.how === 'free').map(s => s.name);
 
-// Same offer text on the card banner and the slot line: subscription/free first, rent/buy only as a short note.
-function streamingPhrase(t) {
-  const names = includedNames(t);
-  const paid = getStreamingList(t).some(s => s.how === 'rent' || s.how === 'buy');
-  if (names.length) {
-    const shown = names.slice(0, 2).join(' · ');
-    const more = names.length > 2 ? ` +${names.length - 2}` : '';
-    return { mode: 'sub', text: `${shown}${more}${paid ? ' · Rent/Buy' : ''}` };
-  }
-  if (paid) return { mode: 'rent', text: 'Rent or buy' };
-  return { mode: 'none', text: 'No streaming service listed' };
-}
-
 function matchesStreaming(t, f) {
   if (!f.includeForeign && t.isForeign) return false; // unknown language stays in
   const names = includedNames(t);
@@ -227,15 +214,37 @@ async function applyStreamingFile(titles) {
   }
 }
 
+function shortService(name) {
+  const rules = [
+    [/netflix/i, 'Netflix', 'svc-netflix'],
+    [/prime|amazon/i, 'Prime', 'svc-prime'],
+    [/disney/i, 'Disney+', 'svc-disney'],
+    [/apple/i, 'Apple', 'svc-apple'],
+    [/\bmax\b|hbo/i, 'Max', 'svc-max'],
+    [/bbc|iplayer/i, 'BBC', 'svc-bbc'],
+    [/paramount/i, 'Paramount+', 'svc-paramount'],
+    [/sky|now tv|\bnow\b/i, 'Sky', 'svc-sky'],
+    [/hulu/i, 'Hulu', 'svc-hulu']
+  ];
+  for (const [re, label, cls] of rules) if (re.test(name)) return { label, cls };
+  const short = String(name || '').replace(/\s+(channel|store|player)$/i, '').trim();
+  return { label: short.length > 14 ? short.slice(0, 12) + '…' : (short || 'Other'), cls: 'svc-other' };
+}
+
+function streamingChipsHtml(t) {
+  const names = includedNames(t);
+  const paid = getStreamingList(t).some(s => s.how === 'rent' || s.how === 'buy');
+  const chips = names.slice(0, 2).map(n => {
+    const s = shortService(n);
+    return `<span class="svc-chip ${s.cls}">${escapeHtml(s.label)}</span>`;
+  });
+  if (names.length > 2) chips.push(`<span class="svc-chip svc-more">+${names.length - 2}</span>`);
+  if (paid) chips.push('<span class="svc-chip svc-rent">Rent</span>');
+  return `<div class="svc-row">${chips.join('')}</div>`;
+}
+
 function getStreamingBadgeHtml(t) {
-  const offer = streamingPhrase(t);
-  if (offer.mode === 'sub') {
-    return `<div class="stream-banner available"><span class="stream-dot"></span><span>Showing on <strong>${escapeHtml(offer.text)}</strong></span></div>`;
-  }
-  if (offer.mode === 'rent') {
-    return `<div class="stream-banner rent"><span>${escapeHtml(offer.text)}</span></div>`;
-  }
-  return `<div class="stream-banner unknown"><span>${escapeHtml(offer.text)}</span></div>`;
+  return streamingChipsHtml(t);
 }
 
 function getServiceLaunchUrl(t, serviceName) {
@@ -480,9 +489,16 @@ function updateMatchPreview() {
   const count = state.catalogue.filter(titleMatchesCurrentFilters).length;
   const label = state.mode === 'film' ? (count === 1 ? 'movie' : 'movies') : (count === 1 ? 'TV show' : 'TV shows');
   $('matchPreviewText').innerHTML = count > 0
-    ? `<strong>${count}</strong> ${label} ready to swipe`
-    : `<span class="warn-text">0 ${label} match — try loosening a filter</span>`;
+    ? `<strong>${count.toLocaleString()}</strong> ${label}`
+    : `<span class="warn-text">0 ${label}</span>`;
   $('startSwipeBtn').disabled = count === 0;
+  for (const kind of ['movie', 'tv']) {
+    const f = state[kind];
+    const active = (kind === 'movie' ? f.runtime !== 'any' : f.status !== 'any')
+      || !!f.actor || f.includeForeign || f.confirmedStreamOnly
+      || (f.streaming && !f.streaming.has('any'));
+    $(kind + 'MoreBtn')?.classList.toggle('has-active', active);
+  }
 }
 
 function buildFilterSummaryText() {
@@ -492,7 +508,7 @@ function buildFilterSummaryText() {
   const parts = [isFilm ? 'Movies' : 'TV Shows'];
 
   if (f.genres.has('any')) {
-    parts.push('Any Genre (Random)');
+    parts.push('Any genre');
   } else {
     const names = defs.filter(d => f.genres.has(d.id)).map(d => d.label);
     parts.push(names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : ''));
@@ -549,6 +565,20 @@ function bindYearModeGroup(groupId, wrapId, selectId, targetObj) {
 
 bindYearModeGroup('movieYearMode', 'movieSingleYearWrap', 'movieYearSelect', state.movie);
 bindYearModeGroup('tvYearMode', 'tvSingleYearWrap', 'tvYearSelect', state.tv);
+
+function bindMoreFilters(btnId, panelId) {
+  const btn = $(btnId);
+  const panel = $(panelId);
+  if (!btn || !panel) return;
+  btn.addEventListener('click', () => {
+    const open = panel.hidden;
+    panel.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    btn.classList.toggle('is-open', open);
+  });
+}
+bindMoreFilters('movieMoreBtn', 'movieMore');
+bindMoreFilters('tvMoreBtn', 'tvMore');
 
 document.querySelectorAll('#movieRuntimeGroup .opt-pill').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -663,7 +693,7 @@ async function startSwipeSession() {
 
 function renderPosterHtml(t) {
   if (t.poster && t.poster.src) {
-    return `<div class="swipe-poster"><img src="${escapeHtml(t.poster.src)}" alt="${escapeHtml(t.title)}" draggable="false"></div>`;
+    return `<div class="swipe-poster"><img src="${escapeHtml(t.poster.src)}" alt="" draggable="false"></div>`;
   }
   const hue = [...(t.title || '')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 17);
   return `<div class="swipe-poster"><div class="poster-fallback" style="background:linear-gradient(145deg,hsl(${hue} 52% 30%),hsl(${(hue + 55) % 360} 48% 15%))"><p class="fallback-title">${escapeHtml(t.title)}</p><span>${t.year || ''}</span></div></div>`;
@@ -672,7 +702,7 @@ function renderPosterHtml(t) {
 function renderSwipeCard() {
   const stack = $('cardStack');
   const remaining = Math.max(0, state.deck.length - state.deckIndex);
-  $('deckCounterBadge').textContent = `${remaining} left in deck`;
+  $('deckCounterBadge').textContent = `${remaining} left`;
   $('btnUndoSwipe').disabled = state.skippedHistory.length === 0;
 
   const wheelFull = state.wheelSlots.length >= 6;
@@ -685,7 +715,7 @@ function renderSwipeCard() {
       const activeImg = stack.querySelector('.swipe-card.top-card .swipe-poster');
       const current = state.deck[state.deckIndex];
       if (activeImg && current && current.poster && current.poster.src && !activeImg.querySelector('img')) {
-        activeImg.innerHTML = `<img src="${escapeHtml(current.poster.src)}" alt="${escapeHtml(current.title)}" draggable="false">`;
+        activeImg.innerHTML = `<img src="${escapeHtml(current.poster.src)}" alt="" draggable="false">`;
       }
     }).catch(() => {});
     catalogueProvider.enrichMetadata?.(upcoming).catch(() => {});
@@ -695,10 +725,10 @@ function renderSwipeCard() {
     stack.innerHTML = `
       <div class="deck-complete-card">
         <div class="complete-icon">🎡</div>
-        <h2>Wheel Full (6 / 6)!</h2>
-        <p>You've locked 6 contenders onto the roulette wheel. Ready to eliminate them down to one winner?</p>
+        <h2>Ready</h2>
+        <p>6/6 on the wheel.</p>
         <button type="button" class="deal-button" id="stackReadyBtn">
-          <span class="deal-text">Open Elimination Wheel</span>
+          <span class="deal-text">Spin</span>
           <span class="deal-icon">→</span>
         </button>
       </div>`;
@@ -710,11 +740,11 @@ function renderSwipeCard() {
     stack.innerHTML = `
       <div class="deck-complete-card">
         <div class="complete-icon">📭</div>
-        <h2>End of Matching Deck</h2>
-        <p>You've swiped through all matching titles (${state.wheelSlots.length}/6 slots filled). Broaden your filters to add more, or spin with what you have.</p>
+        <h2>End of deck</h2>
+        <p>${state.wheelSlots.length}/6 picked.</p>
         <div class="empty-actions">
-          <button type="button" class="quiet-button" id="deckBackFilterBtn">← Broaden Filters</button>
-          ${state.wheelSlots.length >= 2 ? `<button type="button" class="deal-button compact" id="spinPartialBtn">Spin with ${state.wheelSlots.length} Titles</button>` : ''}
+          <button type="button" class="quiet-button" id="deckBackFilterBtn">← Filters</button>
+          ${state.wheelSlots.length >= 2 ? `<button type="button" class="deal-button compact" id="spinPartialBtn">Spin ${state.wheelSlots.length}</button>` : ''}
         </div>
       </div>`;
     $('deckBackFilterBtn')?.addEventListener('click', () => switchStage('filterStage'));
@@ -725,23 +755,20 @@ function renderSwipeCard() {
   const visibleCards = state.deck.slice(state.deckIndex, state.deckIndex + 2).reverse();
   stack.innerHTML = visibleCards.map((t, revIdx) => {
     const isTop = revIdx === visibleCards.length - 1;
-    const wins = t.win_count || (t.awards || []).filter(a => a.status === 'Won').length;
     const metaBadges = [
-      t.type === 'tv' ? 'TV Series' : 'Movie',
-      t.year || 'N/A',
+      t.year || '',
       typeof t.runtimeMins === 'number' && t.runtimeMins > 0 ? `${t.runtimeMins}m` : '',
-      t.type === 'tv' && t.tvStatus === 'finished' ? 'Finished Run' : (t.type === 'tv' && t.tvStatus === 'ongoing' ? 'Running' : ''),
-      wins > 0 ? `🏆 ${wins} win${wins === 1 ? '' : 's'}` : ''
+      t.type === 'tv' && t.tvStatus === 'finished' ? 'Ended' : (t.type === 'tv' && t.tvStatus === 'ongoing' ? 'On air' : '')
     ].filter(Boolean);
 
     return `
       <article class="swipe-card ${isTop ? 'top-card' : 'back-card'}" data-key="${escapeHtml(keyOf(t))}">
-        <div class="swipe-stamp stamp-like">ADD TO WHEEL</div>
+        <div class="swipe-stamp stamp-like">ADD</div>
         <div class="swipe-stamp stamp-nope">SKIP</div>
 
         <div class="swipe-card-top">
           ${metaBadges.map(b => `<span class="pill">${escapeHtml(String(b))}</span>`).join('')}
-          <button type="button" class="save-card-btn ${isSaved(t) ? 'is-saved' : ''}" data-save-key="${escapeHtml(keyOf(t))}" title="${isSaved(t) ? 'Remove from Saved' : 'Save for later'}">${isSaved(t) ? '★ Saved' : '☆ Save'}</button>
+          <button type="button" class="save-card-btn ${isSaved(t) ? 'is-saved' : ''}" data-save-key="${escapeHtml(keyOf(t))}" aria-label="${isSaved(t) ? 'Remove from Saved' : 'Save'}"><span aria-hidden="true">${isSaved(t) ? '★' : '☆'}</span></button>
         </div>
 
         ${renderPosterHtml(t)}
@@ -749,9 +776,8 @@ function renderSwipeCard() {
         <div class="swipe-card-body">
           <h2>${escapeHtml(t.title)}</h2>
           ${getStreamingBadgeHtml(t)}
-          <p class="swipe-desc">${escapeHtml(t.plot || t.description || 'Matches your selected criteria.')}</p>
           <div class="tag-row">
-            ${(t.genres || []).slice(0, 3).map(g => `<span class="vibe-tag">${escapeHtml(g)}</span>`).join('')}
+            ${(t.genres || []).slice(0, 2).map(g => `<span class="vibe-tag">${escapeHtml(g)}</span>`).join('')}
           </div>
         </div>
       </article>
@@ -772,8 +798,9 @@ function renderSwipeCard() {
       toggleSave(title);
       const nowSaved = isSaved(title);
       btn.classList.toggle('is-saved', nowSaved);
-      btn.textContent = nowSaved ? '★ Saved' : '☆ Save';
-      btn.title = nowSaved ? 'Remove from Saved' : 'Save for later';
+      btn.setAttribute('aria-label', nowSaved ? 'Remove from Saved' : 'Save');
+      const mark = btn.querySelector('span');
+      if (mark) mark.textContent = nowSaved ? '★' : '☆';
     });
   });
 }
@@ -900,9 +927,16 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- 6-Slot Wheel Tray ----------
+function slotPosterHtml(item) {
+  if (item.poster && item.poster.src) {
+    return `<img src="${escapeHtml(item.poster.src)}" alt="" draggable="false">`;
+  }
+  return `<span class="slot-fallback" aria-hidden="true">${escapeHtml((item.title || '?').slice(0, 1))}</span><span class="sr-only">${escapeHtml(item.title)}</span>`;
+}
+
 function renderWheelTray() {
   const count = state.wheelSlots.length;
-  $('wheelSlotHeading').textContent = `${count} / 6 Slots Filled`;
+  $('wheelSlotHeading').textContent = `${count}/6`;
   $('clearWheelBtn').classList.toggle('hidden', count === 0);
 
   const slotsHtml = [];
@@ -910,20 +944,16 @@ function renderWheelTray() {
     const item = state.wheelSlots[i];
     if (item) {
       slotsHtml.push(`
-        <div class="wheel-slot filled">
-          <span class="slot-num">${i + 1}</span>
-          <div class="slot-info">
-            <strong>${escapeHtml(item.title)}</strong>
-            <small>${escapeHtml([item.year || '', streamingPhrase(item).text].filter(Boolean).join(' · '))}</small>
-          </div>
-          <button type="button" class="slot-remove" data-remove-slot="${i}" aria-label="Remove ${escapeHtml(item.title)}">×</button>
+        <div class="slot-tile filled">
+          ${slotPosterHtml(item)}
+          <span class="slot-caption">${escapeHtml(item.title)}</span>
+          <button type="button" class="slot-remove" data-remove-slot="${i}" aria-label="Remove ${escapeHtml(item.title)}"><span aria-hidden="true">×</span></button>
         </div>
       `);
     } else {
       slotsHtml.push(`
-        <div class="wheel-slot empty">
+        <div class="slot-tile empty" aria-hidden="true">
           <span class="slot-num">${i + 1}</span>
-          <span class="slot-placeholder">Swipe right to fill slot ${i + 1}</span>
         </div>
       `);
     }
@@ -942,11 +972,11 @@ function renderWheelTray() {
   const btn = $('goToRouletteBtn');
   if (count === 6) {
     btn.disabled = false;
-    $('goToRouletteText').textContent = 'Proceed to Roulette Wheel';
+    $('goToRouletteText').textContent = 'Spin';
   } else {
     btn.disabled = true;
     const need = 6 - count;
-    $('goToRouletteText').textContent = `Swipe Right on ${need} More`;
+    $('goToRouletteText').textContent = `${need} to go`;
   }
 }
 
@@ -974,17 +1004,17 @@ function openRouletteStage() {
   state.rouletteWinner = null;
 
   const total = state.rouletteContestants.length;
-  $('rouletteRemainingBadge').textContent = `${total} Contenders Ready`;
-  $('rouletteHeadline').textContent = `${total} Titles Enter. 1 Survives.`;
-  $('rouletteSubline').textContent = 'Press Begin to randomly eliminate contenders one by one until your watch is chosen.';
-  $('eliminationTicker').innerHTML = 'Ready when you are — tap <strong>Begin</strong> to spin.';
+  $('rouletteRemainingBadge').textContent = `${total} in`;
+  $('rouletteHeadline').textContent = 'One out.';
+  $('rouletteSubline').textContent = '';
+  $('eliminationTicker').textContent = 'Tap Begin.';
   $('winnerRevealBox').classList.add('hidden');
   $('winnerRevealBox').innerHTML = '';
 
   const beginBtn = $('beginRouletteBtn');
   beginBtn.disabled = false;
   beginBtn.classList.remove('hidden');
-  beginBtn.innerHTML = `<span>BEGIN</span><small>Eliminate ${total - 1}</small>`;
+  beginBtn.innerHTML = `<span>BEGIN</span><small>${total - 1} out</small>`;
 
   renderRouletteRing(-1);
   switchStage('rouletteStage');
@@ -1002,11 +1032,13 @@ function renderRouletteRing(highlightedIdx = -1) {
       state.rouletteWinner && keyOf(state.rouletteWinner) === keyOf(c.title) ? 'champion' : ''
     ].filter(Boolean).join(' ');
 
+    const poster = c.title.poster && c.title.poster.src
+      ? `<img src="${escapeHtml(c.title.poster.src)}" alt="${escapeHtml(c.title.title)}" draggable="false">`
+      : `<span class="node-fallback" aria-hidden="true">${escapeHtml((c.title.title || '?').slice(0, 1))}</span><span class="sr-only">${escapeHtml(c.title.title)}</span>`;
     return `
       <div class="${classes}" style="--angle: ${angleDeg}deg;" data-ridx="${idx}">
-        <span class="node-index">#${idx + 1}</span>
-        <strong class="node-title">${escapeHtml(c.title.title)}</strong>
-        <small class="node-year">${c.title.year || ''}</small>
+        ${poster}
+        <span class="node-index" aria-hidden="true">#${idx + 1}</span>
         ${c.eliminated ? '<span class="node-out-tag">OUT</span>' : ''}
       </div>
     `;
@@ -1024,7 +1056,7 @@ function stopRouletteSpin() {
   beginBtn.disabled = false;
   beginBtn.classList.remove('hidden');
   const alive = state.rouletteContestants.filter(c => !c.eliminated).length;
-  beginBtn.innerHTML = `<span>BEGIN</span><small>Eliminate ${Math.max(alive - 1, 0)}</small>`;
+  beginBtn.innerHTML = `<span>BEGIN</span><small>${Math.max(alive - 1, 0)} out</small>`;
 }
 
 async function runEliminationRoulette() {
@@ -1091,35 +1123,34 @@ function crownRouletteWinner(winner) {
   updateBadges();
 
   $('beginRouletteBtn').classList.add('hidden');
-  $('rouletteRemainingBadge').textContent = '🏆 Winner Chosen';
-  $('rouletteHeadline').textContent = `Tonight's Winner: ${winner.title}`;
+  $('rouletteRemainingBadge').textContent = 'Winner';
+  $('rouletteHeadline').textContent = 'Winner';
   const eliminated = state.rouletteContestants.filter(c => c.eliminated).length;
-  $('rouletteSubline').textContent = `${eliminated} eliminated, 1 left standing. Added to Already Watched so it stays out of future rounds.`;
-  $('eliminationTicker').innerHTML = `🎉 Last one standing: <strong>${escapeHtml(winner.title)}</strong>!`;
+  $('rouletteSubline').textContent = `${eliminated} out · 1 left`;
+  $('eliminationTicker').innerHTML = `<strong>${escapeHtml(winner.title)}</strong>`;
 
-  const winnerStreams = getStreamingList(winner);
   const imdbSearch = `https://www.imdb.com/find/?s=tt&q=${encodeURIComponent(`${winner.title} ${winner.year || ''}`.trim())}`;
 
   const posterHtml = winner.poster && winner.poster.src
-    ? `<div class="poster-box" style="max-height:300px;margin:16px auto;"><img src="${escapeHtml(winner.poster.src)}" alt="${escapeHtml(winner.title)}"></div>`
-    : '';
+    ? `<div class="winner-poster"><img src="${escapeHtml(winner.poster.src)}" alt=""></div>`
+    : `<div class="winner-poster winner-poster-fallback"><p>${escapeHtml(winner.title)}</p></div>`;
 
   const reveal = $('winnerRevealBox');
   reveal.innerHTML = `
-    <div class="locked-badge">🏆 ROULETTE SURVIVOR</div>
-    <h2>${escapeHtml(winner.title)}</h2>
-    <div class="locked-meta">${winner.type === 'tv' ? 'TV Series' : 'Movie'} • ${winner.year || 'N/A'}</div>
-    ${getStreamingBadgeHtml(winner)}
+    <div class="winner-glow" aria-hidden="true"></div>
     ${posterHtml}
-    <p class="card-desc" style="max-width:520px;margin:12px auto;">${escapeHtml(winner.plot || winner.description || 'Chosen by the 6-title elimination roulette.')}</p>
+    <h2>${escapeHtml(winner.title)}</h2>
+    <div class="locked-meta">${winner.year || ''}</div>
+    ${getStreamingBadgeHtml(winner)}
     <div class="locked-actions">
-      <a class="quiet-button" href="${imdbSearch}" id="moreInfoLink" target="_blank" rel="noopener">More Info</a>
-      <button type="button" class="quiet-button" id="saveWinnerBtn">${isSaved(winner) ? '★ Saved' : '☆ Save for later'}</button>
-      <button type="button" class="quiet-button" id="spinAgainSameBtn">Spin Again</button>
-      <button type="button" class="quiet-button" id="newRoundBtn">New Filters</button>
+      <a class="quiet-button" href="${imdbSearch}" id="moreInfoLink" target="_blank" rel="noopener">Info</a>
+      <button type="button" class="quiet-button" id="saveWinnerBtn">${isSaved(winner) ? 'Saved' : 'Save'}</button>
+      <button type="button" class="quiet-button" id="spinAgainSameBtn">Spin again</button>
+      <button type="button" class="quiet-button" id="newRoundBtn">Filters</button>
     </div>
   `;
   reveal.classList.remove('hidden');
+  reveal.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   const infoLink = reveal.querySelector('#moreInfoLink');
   findImdbUrl(winner).then(url => { if (url && infoLink) infoLink.href = url; });
   const saveWinnerBtn = reveal.querySelector('#saveWinnerBtn');
@@ -1127,15 +1158,15 @@ function crownRouletteWinner(winner) {
     saveWinnerBtn.addEventListener('click', () => {
       toggleSave(winner);
       const nowSaved = isSaved(winner);
-      saveWinnerBtn.textContent = nowSaved ? '★ Saved' : '☆ Save for later';
+      saveWinnerBtn.textContent = nowSaved ? 'Saved' : 'Save';
     });
   }
 
   if (!winner.availabilityChecked) {
     lookupStreaming(winner).then(found => {
       if (!found || !reveal.querySelector('h2') || reveal.querySelector('h2').textContent !== winner.title) return;
-      const banner = reveal.querySelector('.stream-banner');
-      if (banner) banner.outerHTML = winner.streaming.length ? getStreamingBadgeHtml(winner) : '<div class="stream-banner unknown"><span>No UK streaming options listed right now</span></div>';
+      const row = reveal.querySelector('.svc-row');
+      if (row) row.outerHTML = getStreamingBadgeHtml(winner);
     });
   }
 
