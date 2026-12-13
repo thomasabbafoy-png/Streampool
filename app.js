@@ -693,6 +693,7 @@ function renderSwipeCard() {
 
         <div class="swipe-card-top">
           ${metaBadges.map(b => `<span class="pill">${escapeHtml(String(b))}</span>`).join('')}
+          <button type="button" class="save-card-btn ${isSaved(t) ? 'is-saved' : ''}" data-save-key="${escapeHtml(keyOf(t))}" title="${isSaved(t) ? 'Remove from Saved' : 'Save for later'}">${isSaved(t) ? '★ Saved' : '☆ Save'}</button>
         </div>
 
         ${renderPosterHtml(t)}
@@ -711,6 +712,22 @@ function renderSwipeCard() {
 
   const topCard = stack.querySelector('.swipe-card.top-card');
   if (topCard) attachSwipeGestures(topCard);
+
+  stack.querySelectorAll('.save-card-btn').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const key = btn.dataset.saveKey;
+      const title = state.catalogue.find(x => keyOf(x) === key)
+        || state.deck.find(x => keyOf(x) === key);
+      if (!title) return;
+      toggleSave(title);
+      const nowSaved = isSaved(title);
+      btn.classList.toggle('is-saved', nowSaved);
+      btn.textContent = nowSaved ? '★ Saved' : '☆ Save';
+      btn.title = nowSaved ? 'Remove from Saved' : 'Save for later';
+    });
+  });
 }
 
 function attachSwipeGestures(card) {
@@ -1031,6 +1048,7 @@ function crownRouletteWinner(winner) {
     <p class="card-desc" style="max-width:520px;margin:12px auto;">${escapeHtml(winner.plot || winner.description || 'Chosen by the 6-title elimination roulette.')}</p>
     <div class="locked-actions">
       <a class="quiet-button" href="${imdbSearch}" id="moreInfoLink" target="_blank" rel="noopener">More Info</a>
+      <button type="button" class="quiet-button" id="saveWinnerBtn">${isSaved(winner) ? '★ Saved' : '☆ Save for later'}</button>
       <button type="button" class="quiet-button" id="spinAgainSameBtn">Spin Again</button>
       <button type="button" class="quiet-button" id="newRoundBtn">New Filters</button>
     </div>
@@ -1038,6 +1056,14 @@ function crownRouletteWinner(winner) {
   reveal.classList.remove('hidden');
   const infoLink = reveal.querySelector('#moreInfoLink');
   findImdbUrl(winner).then(url => { if (url && infoLink) infoLink.href = url; });
+  const saveWinnerBtn = reveal.querySelector('#saveWinnerBtn');
+  if (saveWinnerBtn) {
+    saveWinnerBtn.addEventListener('click', () => {
+      toggleSave(winner);
+      const nowSaved = isSaved(winner);
+      saveWinnerBtn.textContent = nowSaved ? '★ Saved' : '☆ Save for later';
+    });
+  }
 
   if (!winner.availabilityChecked) {
     lookupStreaming(winner).then(found => {
@@ -1086,11 +1112,11 @@ function renderWatchlist() {
             <small>${t.type === 'tv' ? 'Series' : 'Film'} • ${t.year || ''}</small>
           </div>
           <div class="saved-actions">
-            <button type="button" class="veto-btn mini" data-del="${i}" title="Remove from queue">×</button>
+            <button type="button" class="veto-btn mini" data-del="${i}" title="Remove from Saved">×</button>
           </div>
         </div>
       `).join('')
-    : `<p class="empty-queue">Your queue is empty.</p>`;
+    : `<p class="empty-queue">Nothing saved yet. Tap ☆ Save on a card or winner.</p>`;
 
   const watchedHtml = watched.length
     ? watched.map((t, i) => `
@@ -1108,7 +1134,7 @@ function renderWatchlist() {
 
   body.innerHTML = `
     <div class="drawer-section">
-      <div class="drawer-section-label">Queue <span class="count-pill subtle">${saved.length}</span></div>
+      <div class="drawer-section-label">Saved <span class="count-pill subtle">${saved.length}</span></div>
       ${queueHtml}
     </div>
     <div class="drawer-section">
