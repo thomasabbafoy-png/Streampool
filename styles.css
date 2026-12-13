@@ -1297,9 +1297,9 @@ h1 span {
   position: relative;
   flex: 1 1 auto;
   height: auto;
-  min-height: 320px;
+  min-height: 180px;
 }
-.swipe-poster img { object-fit: cover; }
+.swipe-poster .poster-frame { position: absolute; inset: 0; }
 .swipe-card-top {
   position: absolute;
   z-index: 4;
@@ -1347,10 +1347,10 @@ h1 span {
   place-items: center;
   background: rgba(255, 255, 255, 0.02);
 }
-.slot-tile img, .slot-fallback {
+.slot-tile .poster-frame { position: absolute; inset: 0; }
+.slot-fallback {
   width: 100%;
   height: 100%;
-  object-fit: cover;
   display: block;
 }
 .slot-fallback {
@@ -1362,6 +1362,7 @@ h1 span {
   color: var(--accent-hot);
   background: linear-gradient(160deg, #3a1820, #12141c);
 }
+.slot-caption, .slot-tile .slot-remove, .roulette-node .node-index, .roulette-node .node-out-tag { z-index: 2; }
 .slot-caption {
   position: absolute;
   left: 0;
@@ -1406,10 +1407,10 @@ h1 span {
   background: #12141c;
   text-decoration: none;
 }
-.roulette-node img, .node-fallback {
+.roulette-node .poster-frame { position: absolute; inset: 0; }
+.node-fallback {
   width: 100%;
   height: 100%;
-  object-fit: cover;
   display: block;
 }
 .node-fallback {
@@ -1493,7 +1494,7 @@ h1 span {
   70% { transform: scale(1.04) rotate(1deg); filter: none; }
   100% { transform: none; filter: none; }
 }
-.winner-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.winner-poster .poster-frame { position: absolute; inset: 0; }
 .winner-poster-fallback {
   display: grid;
   place-items: end start;
@@ -1533,6 +1534,53 @@ h1 span {
 }
 .svc-chip::before { display: none; }
 .svc-more { padding-left: 8px; }
+
+.poster-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0c0e14;
+}
+.poster-frame .poster-blur {
+  position: absolute;
+  inset: -14%;
+  width: 128%;
+  height: 128%;
+  object-fit: cover;
+  filter: blur(18px) brightness(0.38) saturate(0.85);
+  transform: scale(1.08);
+  pointer-events: none;
+}
+.poster-fit {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center center;
+}
+.cast-line {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.card-foot .tag-row { margin: 0; min-width: 0; }
+.card-info {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+}
 
 @media (min-width: 900px) {
   .roulette-node { width: 84px; height: 112px; }

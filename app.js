@@ -129,22 +129,38 @@ function nameMatchesFilter(name, sf) {
   return sf.match && sf.match.test(name);
 }
 
-// Exact IMDb page via the ID Wikidata records; only used for the More Info link.
+// Exact IMDb page via the ID Wikidata records; used by More info. Results stay in memory so a card and the winner share one lookup.
+const imdbCache = new Map();
 async function findImdbUrl(t) {
+  const key = [t.type, t.year, t.title].join('|');
+  if (imdbCache.has(key)) return imdbCache.get(key);
   const call = async params => (await fetch('https://www.wikidata.org/w/api.php?' + new URLSearchParams({ format: 'json', origin: '*', ...params }), { signal: AbortSignal.timeout(6000) })).json();
   const norm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  let url = null;
   try {
     const found = (await call({ action: 'query', list: 'search', srsearch: `${t.title} haswbstatement:P345`, srlimit: 15 })).query.search.map(x => x.title);
-    if (!found.length || !t.year) return null;
-    const entities = (await call({ action: 'wbgetentities', ids: found.join('|'), props: 'labels|claims', languages: 'en|mul' })).entities;
-    const hits = found.map(id => entities[id]).filter(e => {
-      const name = e.labels?.en?.value || e.labels?.mul?.value;
-      const dates = [...(e.claims?.P577 || []), ...(e.claims?.P580 || [])];
-      return norm(name) === norm(t.title) && dates.some(c => Math.abs(Number(c.mainsnak.datavalue?.value.time.slice(1, 5)) - t.year) <= 1);
-    });
-    const id = hits.length === 1 && hits[0].claims.P345?.[0].mainsnak.datavalue?.value;
-    return /^tt\d+$/.test(id) ? `https://www.imdb.com/title/${id}/` : null;
-  } catch { return null; }
+    if (found.length && t.year) {
+      const entities = (await call({ action: 'wbgetentities', ids: found.join('|'), props: 'labels|claims', languages: 'en|mul' })).entities;
+      const hits = found.map(id => entities[id]).filter(e => {
+        const name = e.labels?.en?.value || e.labels?.mul?.value;
+        const dates = [...(e.claims?.P577 || []), ...(e.claims?.P580 || [])];
+        return norm(name) === norm(t.title) && dates.some(c => Math.abs(Number(c.mainsnak.datavalue?.value.time.slice(1, 5)) - t.year) <= 1);
+      });
+      const id = hits.length === 1 && hits[0].claims.P345?.[0].mainsnak.datavalue?.value;
+      if (/^tt\d+$/.test(id)) url = `https://www.imdb.com/title/${id}/`;
+    }
+  } catch { url = null; }
+  imdbCache.set(key, url);
+  return url;
+}
+
+function imdbSearchUrl(t) {
+  return `https://www.imdb.com/find/?s=tt&q=${encodeURIComponent(`${t.title} ${t.year || ''}`.trim())}`;
+}
+
+function wireMoreInfo(link, title) {
+  if (!link || !title) return;
+  findImdbUrl(title).then(url => { if (url && link.isConnected) link.href = url; });
 }
 
 async function lookupStreaming(t) {
@@ -696,12 +712,23 @@ async function startSwipeSession() {
   renderSwipeCard();
 }
 
+function posterFrameHtml(src, alt = '') {
+  const safe = escapeHtml(src);
+  return `<div class="poster-frame"><img class="poster-blur" src="${safe}" alt="" aria-hidden="true" draggable="false"><img class="poster-fit" src="${safe}" alt="${escapeHtml(alt)}" draggable="false"></div>`;
+}
+
 function renderPosterHtml(t) {
   if (t.poster && t.poster.src) {
-    return `<div class="swipe-poster"><img src="${escapeHtml(t.poster.src)}" alt="" draggable="false"></div>`;
+    return `<div class="swipe-poster">${posterFrameHtml(t.poster.src)}</div>`;
   }
   const hue = [...(t.title || '')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 17);
   return `<div class="swipe-poster"><div class="poster-fallback" style="background:linear-gradient(145deg,hsl(${hue} 52% 30%),hsl(${(hue + 55) % 360} 48% 15%))"><p class="fallback-title">${escapeHtml(t.title)}</p><span>${t.year || ''}</span></div></div>`;
+}
+
+function castLineHtml(t) {
+  const names = (t.cast || []).map(n => String(n || '').trim()).filter(Boolean).slice(0, 4);
+  if (!names.length) return '';
+  return `<p class="cast-line">${names.map(n => escapeHtml(n)).join(', ')}</p>`;
 }
 
 function renderSwipeCard() {
@@ -719,8 +746,8 @@ function renderSwipeCard() {
     catalogueProvider.enrichPosters?.(upcoming).then(() => {
       const activeImg = stack.querySelector('.swipe-card.top-card .swipe-poster');
       const current = state.deck[state.deckIndex];
-      if (activeImg && current && current.poster && current.poster.src && !activeImg.querySelector('img')) {
-        activeImg.innerHTML = `<img src="${escapeHtml(current.poster.src)}" alt="" draggable="false">`;
+      if (activeImg && current && current.poster && current.poster.src && !activeImg.querySelector('.poster-fit')) {
+        activeImg.innerHTML = posterFrameHtml(current.poster.src);
       }
     }).catch(() => {});
     catalogueProvider.enrichMetadata?.(upcoming).catch(() => {});
@@ -780,9 +807,13 @@ function renderSwipeCard() {
 
         <div class="swipe-card-body">
           <h2>${escapeHtml(t.title)}</h2>
+          ${castLineHtml(t)}
           ${getStreamingBadgeHtml(t)}
-          <div class="tag-row">
-            ${(t.genres || []).slice(0, 2).map(g => `<span class="vibe-tag">${escapeHtml(g)}</span>`).join('')}
+          <div class="card-foot">
+            <div class="tag-row">
+              ${(t.genres || []).slice(0, 2).map(g => `<span class="vibe-tag">${escapeHtml(g)}</span>`).join('')}
+            </div>
+            <a class="quiet-button card-info" href="${imdbSearchUrl(t)}" target="_blank" rel="noopener">More info</a>
           </div>
         </div>
       </article>
@@ -790,7 +821,10 @@ function renderSwipeCard() {
   }).join('');
 
   const topCard = stack.querySelector('.swipe-card.top-card');
-  if (topCard) attachSwipeGestures(topCard);
+  if (topCard) {
+    attachSwipeGestures(topCard);
+    wireMoreInfo(topCard.querySelector('.card-info'), state.deck[state.deckIndex]);
+  }
 
   stack.querySelectorAll('.save-card-btn').forEach(btn => {
     btn.addEventListener('click', e => {
@@ -821,6 +855,7 @@ function attachSwipeGestures(card) {
 
   const onDown = e => {
     if (swipeBusy) return;
+    if (e.target.closest('a, button')) return;
     if (e.button !== undefined && e.button !== 0) return;
     dragging = true;
     startX = e.clientX;
@@ -933,9 +968,7 @@ document.addEventListener('keydown', e => {
 
 // ---------- 6-Slot Wheel Tray ----------
 function slotPosterHtml(item) {
-  if (item.poster && item.poster.src) {
-    return `<img src="${escapeHtml(item.poster.src)}" alt="" draggable="false">`;
-  }
+  if (item.poster && item.poster.src) return posterFrameHtml(item.poster.src);
   return `<span class="slot-fallback" aria-hidden="true">${escapeHtml((item.title || '?').slice(0, 1))}</span><span class="sr-only">${escapeHtml(item.title)}</span>`;
 }
 
@@ -1038,7 +1071,7 @@ function renderRouletteRing(highlightedIdx = -1) {
     ].filter(Boolean).join(' ');
 
     const poster = c.title.poster && c.title.poster.src
-      ? `<img src="${escapeHtml(c.title.poster.src)}" alt="${escapeHtml(c.title.title)}" draggable="false">`
+      ? posterFrameHtml(c.title.poster.src, c.title.title)
       : `<span class="node-fallback" aria-hidden="true">${escapeHtml((c.title.title || '?').slice(0, 1))}</span><span class="sr-only">${escapeHtml(c.title.title)}</span>`;
     return `
       <div class="${classes}" style="--angle: ${angleDeg}deg;" data-ridx="${idx}">
@@ -1134,10 +1167,10 @@ function crownRouletteWinner(winner) {
   $('rouletteSubline').textContent = `${eliminated} out · 1 left`;
   $('eliminationTicker').innerHTML = `<strong>${escapeHtml(winner.title)}</strong>`;
 
-  const imdbSearch = `https://www.imdb.com/find/?s=tt&q=${encodeURIComponent(`${winner.title} ${winner.year || ''}`.trim())}`;
+  const imdbSearch = imdbSearchUrl(winner);
 
   const posterHtml = winner.poster && winner.poster.src
-    ? `<div class="winner-poster"><img src="${escapeHtml(winner.poster.src)}" alt=""></div>`
+    ? `<div class="winner-poster">${posterFrameHtml(winner.poster.src)}</div>`
     : `<div class="winner-poster winner-poster-fallback"><p>${escapeHtml(winner.title)}</p></div>`;
 
   const reveal = $('winnerRevealBox');
@@ -1148,7 +1181,7 @@ function crownRouletteWinner(winner) {
     <div class="locked-meta">${winner.year || ''}</div>
     ${getStreamingBadgeHtml(winner)}
     <div class="locked-actions">
-      <a class="quiet-button" href="${imdbSearch}" id="moreInfoLink" target="_blank" rel="noopener">Info</a>
+      <a class="quiet-button" href="${imdbSearch}" id="moreInfoLink" target="_blank" rel="noopener">More info</a>
       <button type="button" class="quiet-button" id="saveWinnerBtn">${isSaved(winner) ? 'Saved' : 'Save'}</button>
       <button type="button" class="quiet-button" id="spinAgainSameBtn">Spin again</button>
       <button type="button" class="quiet-button" id="newRoundBtn">Filters</button>
@@ -1156,8 +1189,7 @@ function crownRouletteWinner(winner) {
   `;
   reveal.classList.remove('hidden');
   reveal.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  const infoLink = reveal.querySelector('#moreInfoLink');
-  findImdbUrl(winner).then(url => { if (url && infoLink) infoLink.href = url; });
+  wireMoreInfo(reveal.querySelector('#moreInfoLink'), winner);
   const saveWinnerBtn = reveal.querySelector('#saveWinnerBtn');
   if (saveWinnerBtn) {
     saveWinnerBtn.addEventListener('click', () => {
