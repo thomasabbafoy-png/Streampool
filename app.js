@@ -234,10 +234,15 @@ function shortService(name) {
 function streamingChipsHtml(t) {
   const names = includedNames(t);
   const paid = getStreamingList(t).some(s => s.how === 'rent' || s.how === 'buy');
-  const chips = names.slice(0, 2).map(n => {
+  const seen = new Set();
+  const chips = [];
+  for (const n of names) {
     const s = shortService(n);
-    return `<span class="svc-chip ${s.cls}">${escapeHtml(s.label)}</span>`;
-  });
+    if (seen.has(s.label)) continue;
+    seen.add(s.label);
+    chips.push(`<span class="svc-chip ${s.cls}">${escapeHtml(s.label)}</span>`);
+    if (chips.length === 2) break;
+  }
   if (names.length > 2) chips.push(`<span class="svc-chip svc-more">+${names.length - 2}</span>`);
   if (paid) chips.push('<span class="svc-chip svc-rent">Rent</span>');
   return `<div class="svc-row">${chips.join('')}</div>`;
