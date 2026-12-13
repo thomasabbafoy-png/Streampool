@@ -98,6 +98,7 @@ const TV_GENRES = [
 ];
 
 
+// Only major services get their own chip. Everything else is grouped under "Other".
 const STREAMING_FILTERS = [
   { id: 'any', label: 'Any service' },
   { id: 'netflix', label: 'Netflix', match: /netflix/i },
@@ -105,17 +106,27 @@ const STREAMING_FILTERS = [
   { id: 'disney', label: 'Disney+', match: /disney\+|disney plus/i },
   { id: 'apple', label: 'Apple TV+', match: /apple tv/i },
   { id: 'max', label: 'Max / HBO', match: /\bmax\b|hbo/i },
-  { id: 'hulu', label: 'Hulu', match: /hulu/i },
-  { id: 'iplayer', label: 'BBC iPlayer', match: /bbc iplayer|bbc one|bbc two|bbc three|bbc four|\bbbc\b/i },
-  { id: 'itvx', label: 'ITVX', match: /itvx|\bitv\b/i },
-  { id: 'c4', label: 'Channel 4', match: /channel 4|all 4/i },
   { id: 'now', label: 'Sky / NOW', match: /\bsky\b|now tv|\bnow\b/i },
-  { id: 'paramount', label: 'Paramount+', match: /paramount\+|paramount plus/i }
+  { id: 'iplayer', label: 'BBC iPlayer', match: /bbc iplayer|bbc one|bbc two|bbc three|bbc four|\bbbc\b/i },
+  { id: 'paramount', label: 'Paramount+', match: /paramount\+|paramount plus/i },
+  { id: 'other', label: 'Other', match: null }
 ];
+
+const MAJOR_STREAMING = STREAMING_FILTERS.filter(sf => sf.match);
 
 function getStreamingList(t) {
   // Only answers from the availability service count; descriptions and broadcasters are not evidence.
   return t.availabilityChecked ? t.streaming : [];
+}
+
+function nameMatchesMajor(name) {
+  return MAJOR_STREAMING.some(sf => sf.match.test(name));
+}
+
+function nameMatchesFilter(name, sf) {
+  if (sf.id === 'any') return true;
+  if (sf.id === 'other') return !nameMatchesMajor(name);
+  return sf.match && sf.match.test(name);
 }
 
 // Exact IMDb page via the ID Wikidata records; only used for the More Info link.
@@ -156,10 +167,16 @@ async function lookupStreaming(t) {
 }
 
 const includedNames = t => getStreamingList(t).filter(s => !s.how || s.how === 'subscription' || s.how === 'free').map(s => s.name);
+
 function matchesStreaming(t, f) {
   if (!f.includeForeign && t.isForeign) return false; // unknown language stays in
   const names = includedNames(t);
-  if (f.streaming && !f.streaming.has('any') && !STREAMING_FILTERS.some(sf => f.streaming.has(sf.id) && names.some(n => sf.match.test(n)))) return false;
+  if (f.streaming && !f.streaming.has('any')) {
+    const hit = STREAMING_FILTERS.some(sf =>
+      f.streaming.has(sf.id) && names.some(n => nameMatchesFilter(n, sf))
+    );
+    if (!hit) return false;
+  }
   return !(f.confirmedStreamOnly && !names.length);
 }
 
@@ -180,14 +197,14 @@ async function applyStreamingFile(titles) {
       t.availabilityChecked = true;
     }
   }
-  // Any other service in the data gets its own chip, so new ones need no code change.
-  for (const name of new Set(titles.flatMap(includedNames))) {
-    if (!STREAMING_FILTERS.some(sf => sf.match && sf.match.test(name))) {
-      STREAMING_FILTERS.push({ id: 'svc-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: name,
-        match: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i') });
+  // Only show major chips + Other (no more one-chip-per-obscure-service)
+  const available = STREAMING_FILTERS.filter(sf => {
+    if (sf.id === 'any') return true;
+    if (sf.id === 'other') {
+      return titles.some(t => includedNames(t).some(n => !nameMatchesMajor(n)));
     }
-  }
-  const available = STREAMING_FILTERS.filter(sf => sf.id === 'any' || titles.some(t => includedNames(t).some(n => sf.match.test(n))));
+    return titles.some(t => includedNames(t).some(n => sf.match && sf.match.test(n)));
+  });
   for (const [kind, grid] of [['movie', 'movieStreamingGrid'], ['tv', 'tvStreamingGrid']]) {
     if (available.length < 2) { state[kind].streaming = new Set(['any']); state[kind].confirmedStreamOnly = false; continue; }
     state[kind].streaming = new Set([...state[kind].streaming].filter(id => available.some(sf => sf.id === id)));
