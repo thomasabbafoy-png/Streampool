@@ -241,7 +241,8 @@ const state = {
     runtime: 'any',
     streaming: new Set(['any']),
     confirmedStreamOnly: false,
-    includeForeign: false
+    includeForeign: false,
+    actor: ''
   },
   tv: {
     genres: new Set(['any']),
@@ -251,7 +252,8 @@ const state = {
     status: 'any',
     streaming: new Set(['any']),
     confirmedStreamOnly: false,
-    includeForeign: false
+    includeForeign: false,
+    actor: ''
   },
   catalogue: [],
   deck: [],
@@ -350,6 +352,12 @@ function titleMatchesCurrentFilters(t) {
       if (f.runtime === 'medium' && (t.runtimeMins <= 90 || t.runtimeMins > 120)) return false;
       if (f.runtime === 'long' && t.runtimeMins <= 120) return false;
     }
+    if (f.actor) {
+      const q = f.actor.toLowerCase();
+      const cast = (t.cast || []).map(n => String(n).toLowerCase());
+      const dirs = (t.directors || []).map(n => String(n).toLowerCase());
+      if (!cast.some(n => n.includes(q)) && !dirs.some(n => n.includes(q))) return false;
+    }
     if (!matchesStreaming(t, f)) return false;
     return true;
   } else {
@@ -370,6 +378,12 @@ function titleMatchesCurrentFilters(t) {
       const st = t.tvStatus || t.status || 'unknown';
       if (f.status === 'finished' && st === 'ongoing') return false;
       if (f.status === 'ongoing' && st === 'finished') return false;
+    }
+    if (f.actor) {
+      const q = f.actor.toLowerCase();
+      const cast = (t.cast || []).map(n => String(n).toLowerCase());
+      const dirs = (t.directors || []).map(n => String(n).toLowerCase());
+      if (!cast.some(n => n.includes(q)) && !dirs.some(n => n.includes(q))) return false;
     }
     if (!matchesStreaming(t, f)) return false;
     return true;
@@ -439,6 +453,7 @@ function buildFilterSummaryText() {
   }
   if (f.streaming && !f.streaming.has('any')) parts.push(STREAMING_FILTERS.filter(sf => f.streaming.has(sf.id)).map(sf => sf.label).join(', '));
   else if (f.confirmedStreamOnly) parts.push('Confirmed Stream');
+  if (f.actor) parts.push(f.actor);
   if (f.includeForeign) parts.push('Incl. non-English');
   return parts.join(' • ');
 }
@@ -520,6 +535,55 @@ $('tvConfirmedStreamOnly').addEventListener('change', e => {
   state.tv.confirmedStreamOnly = e.target.checked;
   updateMatchPreview();
 });
+
+// Actor / actress search
+function bindActorSearch(kind) {
+  const input = $(kind + 'ActorInput');
+  const clearBtn = $(kind + 'ActorClear');
+  const list = $(kind + 'ActorSuggestions');
+  if (!input) return;
+
+  let debounce = null;
+  input.addEventListener('input', () => {
+    const q = input.value.trim();
+    state[kind].actor = q;
+    clearBtn.hidden = !q;
+    updateMatchPreview();
+
+    clearTimeout(debounce);
+    debounce = setTimeout(() => {
+      if (!q || q.length < 2 || !state.catalogue.length) {
+        list.innerHTML = '';
+        return;
+      }
+      const ql = q.toLowerCase();
+      const names = new Map();
+      for (const t of state.catalogue) {
+        if (t.type !== (kind === 'movie' ? 'film' : 'tv')) continue;
+        for (const n of [...(t.cast || []), ...(t.directors || [])]) {
+          if (!n) continue;
+          const key = n.toLowerCase();
+          if (key.includes(ql) && !names.has(key)) names.set(key, n);
+          if (names.size >= 12) break;
+        }
+        if (names.size >= 12) break;
+      }
+      list.innerHTML = [...names.values()]
+        .map(n => `<option value="${escapeHtml(n)}"></option>`)
+        .join('');
+    }, 120);
+  });
+
+  clearBtn.addEventListener('click', () => {
+    input.value = '';
+    state[kind].actor = '';
+    clearBtn.hidden = true;
+    list.innerHTML = '';
+    updateMatchPreview();
+  });
+}
+bindActorSearch('movie');
+bindActorSearch('tv');
 
 // ---------- Stage 2: Tinder-Style Swipe Deck ----------
 async function startSwipeSession() {

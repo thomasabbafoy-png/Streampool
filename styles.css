@@ -1114,3 +1114,31 @@ h1 span {
 .stream-banner.unknown a:hover { text-decoration: underline; }
 
 .filter-block[hidden]{display:none}
+
+/* Actor / actress search */
+.actor-search-wrap {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.actor-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text, #fff);
+  font-size: 0.95rem;
+}
+.actor-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.actor-input::placeholder {
+  color: var(--muted);
+}
+.actor-clear {
+  flex-shrink: 0;
+}

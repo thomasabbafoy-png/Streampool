@@ -117,6 +117,17 @@
           </label>
         </div>
         <div class="filter-block">
+          <div class="filter-head">
+            <span class="card-label">06. ACTOR / ACTRESS</span>
+            <span class="filter-hint">Type a name to only show their films</span>
+          </div>
+          <div class="actor-search-wrap">
+            <input type="text" id="movieActorInput" class="actor-input" placeholder="e.g. Tom Hanks" autocomplete="off" list="movieActorSuggestions">
+            <datalist id="movieActorSuggestions"></datalist>
+            <button type="button" class="quiet-button actor-clear" id="movieActorClear" hidden>Clear</button>
+          </div>
+        </div>
+        <div class="filter-block">
           <label class="sensory-toggle">
             <input type="checkbox" id="movieIncludeForeign" autocomplete="off">
             <span class="toggle-info">
@@ -197,6 +208,17 @@
             </span>
             <span class="switch"></span>
           </label>
+        </div>
+        <div class="filter-block">
+          <div class="filter-head">
+            <span class="card-label">06. ACTOR / ACTRESS</span>
+            <span class="filter-hint">Type a name to only show their shows</span>
+          </div>
+          <div class="actor-search-wrap">
+            <input type="text" id="tvActorInput" class="actor-input" placeholder="e.g. Pedro Pascal" autocomplete="off" list="tvActorSuggestions">
+            <datalist id="tvActorSuggestions"></datalist>
+            <button type="button" class="quiet-button actor-clear" id="tvActorClear" hidden>Clear</button>
+          </div>
         </div>
         <div class="filter-block">
           <label class="sensory-toggle">
