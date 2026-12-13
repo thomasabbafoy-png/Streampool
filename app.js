@@ -116,6 +116,24 @@ function getStreamingList(t) {
   return t.availabilityChecked ? t.streaming : [];
 }
 
+// Exact IMDb page via the ID Wikidata records; only used for the More Info link.
+async function findImdbUrl(t) {
+  const call = async params => (await fetch('https://www.wikidata.org/w/api.php?' + new URLSearchParams({ format: 'json', origin: '*', ...params }), { signal: AbortSignal.timeout(6000) })).json();
+  const norm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  try {
+    const found = (await call({ action: 'query', list: 'search', srsearch: `${t.title} haswbstatement:P345`, srlimit: 15 })).query.search.map(x => x.title);
+    if (!found.length || !t.year) return null;
+    const entities = (await call({ action: 'wbgetentities', ids: found.join('|'), props: 'labels|claims', languages: 'en|mul' })).entities;
+    const hits = found.map(id => entities[id]).filter(e => {
+      const name = e.labels?.en?.value || e.labels?.mul?.value;
+      const dates = [...(e.claims?.P577 || []), ...(e.claims?.P580 || [])];
+      return norm(name) === norm(t.title) && dates.some(c => Math.abs(Number(c.mainsnak.datavalue?.value.time.slice(1, 5)) - t.year) <= 1);
+    });
+    const id = hits.length === 1 && hits[0].claims.P345?.[0].mainsnak.datavalue?.value;
+    return /^tt\d+$/.test(id) ? `https://www.imdb.com/title/${id}/` : null;
+  } catch { return null; }
+}
+
 async function lookupStreaming(t) {
   if (t.availabilityChecked) return true;
   const key = 'sp-stream:' + [t.type, t.year, t.title].join('|');
@@ -137,6 +155,7 @@ async function lookupStreaming(t) {
 
 const includedNames = t => getStreamingList(t).filter(s => !s.how || s.how === 'subscription' || s.how === 'free').map(s => s.name);
 function matchesStreaming(t, f) {
+  if (!f.includeForeign && t.isForeign) return false; // unknown language stays in
   const names = includedNames(t);
   if (f.streaming && !f.streaming.has('any') && !STREAMING_FILTERS.some(sf => f.streaming.has(sf.id) && names.some(n => sf.match.test(n)))) return false;
   return !(f.confirmedStreamOnly && !names.length);
@@ -171,10 +190,9 @@ function getStreamingBadgeHtml(t) {
   const list = includedNames(t).map(name => ({ name }));
   if (list.length) {
     const names = list.slice(0, 2).map(s => escapeHtml(s.name)).join(' · ');
-    return `<div class="stream-banner available"><span class="stream-dot"></span><span>Watch on <strong>${names}</strong></span></div>`;
+    return `<div class="stream-banner available"><span class="stream-dot"></span><span>Showing on <strong>${names}</strong></span></div>`;
   }
-  const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(`where to watch ${t.title} ${t.year || ''} UK streaming`)}`;
-  return `<div class="stream-banner unknown"><span>Streaming service unconfirmed in data</span> · <a href="${searchUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Check availability ↗</a></div>`;
+  return '<div class="stream-banner unknown"><span>No streaming service listed</span></div>';
 }
 
 function getServiceLaunchUrl(t, serviceName) {
@@ -194,7 +212,8 @@ const state = {
     awardsOnly: false,
     runtime: 'any',
     streaming: new Set(['any']),
-    confirmedStreamOnly: false
+    confirmedStreamOnly: false,
+    includeForeign: false
   },
   tv: {
     genres: new Set(['any']),
@@ -203,7 +222,8 @@ const state = {
     awardsOnly: false,
     status: 'any',
     streaming: new Set(['any']),
-    confirmedStreamOnly: false
+    confirmedStreamOnly: false,
+    includeForeign: false
   },
   catalogue: [],
   deck: [],
@@ -372,6 +392,7 @@ function buildFilterSummaryText() {
   }
   if (f.streaming && !f.streaming.has('any')) parts.push(STREAMING_FILTERS.filter(sf => f.streaming.has(sf.id)).map(sf => sf.label).join(', '));
   else if (f.confirmedStreamOnly) parts.push('Confirmed Stream');
+  if (f.includeForeign) parts.push('Incl. non-English');
   return parts.join(' • ');
 }
 
@@ -438,6 +459,12 @@ document.querySelectorAll('#tvStatusGroup .opt-pill').forEach(btn => {
 });
 
 
+for (const kind of ['movie', 'tv']) {
+  $(kind + 'IncludeForeign').addEventListener('change', e => {
+    state[kind].includeForeign = e.target.checked;
+    updateMatchPreview();
+  });
+}
 $('movieConfirmedStreamOnly').addEventListener('change', e => {
   state.movie.confirmedStreamOnly = e.target.checked;
   updateMatchPreview();
@@ -860,13 +887,7 @@ function crownRouletteWinner(winner) {
   $('eliminationTicker').innerHTML = `🎉 Last one standing: <strong>${escapeHtml(winner.title)}</strong>!`;
 
   const winnerStreams = getStreamingList(winner);
-  const searchQuery = encodeURIComponent(`watch ${winner.title} ${winner.year || ''} UK streaming`);
-  const streamButtonsHtml = winnerStreams.length
-    ? winnerStreams.map(s => `<a class="primary-link" href="${s.link && /^https:\/\//.test(s.link) ? escapeHtml(s.link) : getServiceLaunchUrl(winner, s.name)}" target="_blank" rel="noopener">${escapeHtml(s.name)} ↗</a>`).join('')
-    : `<a class="primary-link" href="https://www.google.com/search?q=${searchQuery}" target="_blank" rel="noopener">Check Streaming Availability ↗</a>`;
-  const wikiUrl = winner.id && !String(winner.id).startsWith('local:')
-    ? `https://www.wikidata.org/wiki/${winner.id}`
-    : `https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(winner.title)}`;
+  const imdbSearch = `https://www.imdb.com/find/?s=tt&q=${encodeURIComponent(`${winner.title} ${winner.year || ''}`.trim())}`;
 
   const posterHtml = winner.poster && winner.poster.src
     ? `<div class="poster-box" style="max-height:300px;margin:16px auto;"><img src="${escapeHtml(winner.poster.src)}" alt="${escapeHtml(winner.title)}"></div>`
@@ -881,21 +902,20 @@ function crownRouletteWinner(winner) {
     ${posterHtml}
     <p class="card-desc" style="max-width:520px;margin:12px auto;">${escapeHtml(winner.plot || winner.description || 'Chosen by the 6-title elimination roulette.')}</p>
     <div class="locked-actions">
-      ${streamButtonsHtml}
-      <a class="quiet-button" href="${wikiUrl}" target="_blank" rel="noopener">More Info</a>
+      <a class="quiet-button" href="${imdbSearch}" id="moreInfoLink" target="_blank" rel="noopener">More Info</a>
       <button type="button" class="quiet-button" id="spinAgainSameBtn">Spin Again</button>
       <button type="button" class="quiet-button" id="newRoundBtn">New Filters</button>
     </div>
   `;
   reveal.classList.remove('hidden');
+  const infoLink = reveal.querySelector('#moreInfoLink');
+  findImdbUrl(winner).then(url => { if (url && infoLink) infoLink.href = url; });
 
   if (!winner.availabilityChecked) {
     lookupStreaming(winner).then(found => {
       if (!found || !reveal.querySelector('h3') || reveal.querySelector('h3').textContent !== winner.title) return;
       const banner = reveal.querySelector('.stream-banner');
-      const first = reveal.querySelector('.locked-actions .primary-link');
       if (banner) banner.outerHTML = winner.streaming.length ? getStreamingBadgeHtml(winner) : '<div class="stream-banner unknown"><span>No UK streaming options listed right now</span></div>';
-      if (first && winner.streaming.length) first.outerHTML = winner.streaming.slice(0, 4).map(s => `<a class="primary-link" href="${/^https:\/\//.test(s.link) ? escapeHtml(s.link) : getServiceLaunchUrl(winner, s.name)}" target="_blank" rel="noopener">${escapeHtml(s.name)} (${escapeHtml(s.how)}) ↗</a>`).join('');
     });
   }
 
