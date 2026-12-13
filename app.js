@@ -150,6 +150,13 @@ async function applyStreamingFile(titles) {
     const hit = saved[[t.type, t.year, t.title].join('|')];
     if (hit && hit.services) { t.streaming = hit.services; t.availabilityChecked = true; }
   }
+  // Any other service in the saved data gets its own chip, so new ones need no code change.
+  for (const name of new Set(titles.flatMap(includedNames))) {
+    if (!STREAMING_FILTERS.some(sf => sf.match && sf.match.test(name))) {
+      STREAMING_FILTERS.push({ id: 'svc-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label: name,
+        match: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i') });
+    }
+  }
   const available = STREAMING_FILTERS.filter(sf => sf.id === 'any' || titles.some(t => includedNames(t).some(n => sf.match.test(n))));
   for (const [kind, grid] of [['movie', 'movieStreamingGrid'], ['tv', 'tvStreamingGrid']]) {
     if (available.length < 2) { state[kind].streaming = new Set(['any']); state[kind].confirmedStreamOnly = false; continue; }
