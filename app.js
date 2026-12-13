@@ -939,6 +939,10 @@ function triggerSwipe(direction) {
       if (direction === 'right') {
         if (!state.wheelSlots.some(x => keyOf(x) === keyOf(current)) && state.wheelSlots.length < 6) {
           state.wheelSlots.push(current);
+          if (window.PoolSound) {
+            PoolSound.unlock();
+            PoolSound.play(state.wheelSlots.length >= 6 ? 'entrance' : 'tick');
+          }
         }
       } else {
         state.skippedHistory.push({ index: state.deckIndex, title: current });
@@ -1119,6 +1123,7 @@ async function runEliminationRoulette() {
   const generation = rouletteGeneration;
   const stillRunning = () => generation === rouletteGeneration;
   state.rouletteRunning = true;
+  if (window.PoolSound) PoolSound.unlock();
   const beginBtn = $('beginRouletteBtn');
   beginBtn.disabled = true;
 
@@ -1141,6 +1146,7 @@ async function runEliminationRoulette() {
     for (let step = 0; step < hops; step++) {
       const idx = aliveIndices[cursor % aliveIndices.length];
       renderRouletteRing(idx);
+      if (window.PoolSound) PoolSound.play('tick');
       await sleep(65 + step * 14);
       if (!stillRunning()) { stopRouletteSpin(); return; }
       cursor++;
@@ -1148,6 +1154,7 @@ async function runEliminationRoulette() {
     if (!stillRunning()) { stopRouletteSpin(); return; }
 
     renderRouletteRing(victimIdx);
+    if (window.PoolSound) PoolSound.play('elimination');
     const victimTitle = state.rouletteContestants[victimIdx].title.title;
     $('eliminationTicker').innerHTML = `❌ Eliminated: <strong>${escapeHtml(victimTitle)}</strong>`;
     await sleep(420);
@@ -1177,6 +1184,7 @@ function crownRouletteWinner(winner) {
   markWatched(winner);
   updateBadges();
 
+  if (window.PoolSound) PoolSound.play('winner');
   $('beginRouletteBtn').classList.add('hidden');
   $('rouletteRemainingBadge').textContent = 'Winner';
   $('rouletteHeadline').textContent = 'Winner';

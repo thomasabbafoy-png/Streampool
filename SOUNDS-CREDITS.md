@@ -1,6 +1,8 @@
 # Sound credits
 
-Every third-party clip on `/sounds.html` is CC0 1.0 or public domain. Both allow commercial use and redistribution, and neither requires attribution. Nothing here is from a broadcast, a sports entertainment library, or a hotlink. Files live in `sounds/`.
+Rumble Pool and Elimination Pool play the Cinema pack (`sounds/cinema/`). Each cue is an `.ogg` plus an `.mp3` encoded from that same file at 48 kbps, so Safari can play it. `/sounds.html` stays an unlinked demo of all five packs.
+
+Every third-party clip is CC0 1.0 or public domain. Both allow commercial use and redistribution, and neither requires attribution. Nothing here is from a broadcast, a sports entertainment library, or a hotlink.
 
 Original tones written for this demo are listed as original. They are not someone else's recording.
 

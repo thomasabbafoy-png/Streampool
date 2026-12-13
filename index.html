@@ -232,6 +232,8 @@
         <div class="showdown-status">
           <span class="vibe-badge" id="activeFilterSummary">Movies</span>
           <span class="veto-meter" id="deckCounterBadge">0 left in deck</span>
+          <button type="button" class="quiet-button rumble-sound" data-sound-toggle aria-pressed="false" aria-label="Sound off">Sound off</button>
+          <button type="button" class="quiet-button rumble-sound-test" data-sound-test>Test sound</button>
         </div>
       </div>
 
@@ -287,6 +289,8 @@
         <button type="button" class="back-btn" id="backToSwipeBtn">← Deck</button>
         <div class="showdown-status">
           <span class="vibe-badge" id="rouletteRemainingBadge">6 Contenders Ready</span>
+          <button type="button" class="quiet-button rumble-sound" data-sound-toggle aria-pressed="false" aria-label="Sound off">Sound off</button>
+          <button type="button" class="quiet-button rumble-sound-test" data-sound-test>Test sound</button>
         </div>
       </div>
 
@@ -319,8 +323,8 @@
       <div class="showdown-bar">
         <button type="button" class="back-btn" id="rumbleBackBtn">← Filters</button>
         <div class="showdown-status">
-          <button type="button" class="quiet-button rumble-sound" id="rumbleSoundBtn" aria-pressed="false" aria-label="Rumble Pool sound off">Sound off</button>
-          <button type="button" class="quiet-button rumble-sound-test" id="rumbleSoundTestBtn">Test sound</button>
+          <button type="button" class="quiet-button rumble-sound" data-sound-toggle aria-pressed="false" aria-label="Sound off">Sound off</button>
+          <button type="button" class="quiet-button rumble-sound-test" data-sound-test>Test sound</button>
         </div>
       </div>
       <div id="rumbleRoot"></div>
@@ -351,6 +355,7 @@
 
   <script src="wikidata.js"></script>
   <script src="local.js"></script>
+  <script src="pool-sound.js"></script>
   <script src="app.js"></script>
   <script src="rumble.js"></script>
 </body>
